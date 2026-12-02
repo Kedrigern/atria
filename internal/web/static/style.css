@@ -890,12 +890,14 @@ pre {
     }
 }
 
-/* Bottom bar: only on phones. Games and Settings stay in the menu behind the
-   button in the top bar. */
+/* Bottom bar: on all screens where the sidebar is behind the button in the
+   top bar (1024 px or less): phones, tablets and e-ink readers. One tap
+   reaches an area, without opening the menu first, which costs an e-ink
+   reader two screen refreshes. Games and Settings stay in the menu. */
 #bottom-bar {
     display: none;
 }
-@media (max-width: 640px) {
+@media (max-width: 1024px) {
     #bottom-bar {
         display: flex;
         position: fixed;
@@ -921,7 +923,7 @@ pre {
         border-top: 3px solid transparent;
     }
     #bottom-bar .nav-label {
-        font-size: 0.7rem;
+        font-size: 0.75rem;
     }
     /* The active item has a bar, not only a color (e-ink). */
     #bottom-bar a.nav-link.active {
