@@ -143,6 +143,7 @@
 
 {{define "settings_nav"}}
 <nav class="tab-nav" aria-label="Settings">
+    <a href="/profile" {{if eq .SettingsTab "profile"}}class="active" aria-current="page"{{end}}>Profile</a>
     {{if and .User (eq .User.Role "admin")}}<a href="/settings/users" {{if eq .SettingsTab "users"}}class="active" aria-current="page"{{end}}>Users</a>{{end}}
     <a href="/settings/rss" {{if eq .SettingsTab "rss"}}class="active" aria-current="page"{{end}}>RSS</a>
     <a href="/settings/tags" {{if eq .SettingsTab "tags"}}class="active" aria-current="page"{{end}}>Tags</a>
@@ -481,4 +482,13 @@
         <button type="submit" class="outline btn-sm">Add to collection</button>
     </form>
 </div>
+{{end}}
+
+{{/* Tabs of the area of the current section list page (docs/architecture/navigation.md). */}}
+{{define "area_tabs"}}
+{{if .AreaTabs}}
+<nav class="tab-nav area-tabs" aria-label="Sections">
+    {{range .AreaTabs}}<a href="{{.Path}}" hx-get="{{.Path}}" hx-target="#main-content" hx-push-url="true" {{if eq .Path $.CurrentPath}}class="active" aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+</nav>
+{{end}}
 {{end}}

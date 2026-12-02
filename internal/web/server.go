@@ -546,6 +546,13 @@ func (s *Server) render(c *gin.Context, tmplName string, data gin.H) {
 		data["User"] = user
 		data["Theme"] = user.Preferences.Theme
 		data["Hidden"] = user.Preferences.HiddenSectionSet()
+		areas := core.VisibleAreas(user.Preferences.HiddenSectionSet())
+		data["Areas"] = areas
+		// The list page of a section shows the tabs of its area.
+		if area, ok := core.AreaOf(areas, c.Request.URL.Path); ok && len(area.Sections) > 1 {
+			data["AreaTabs"] = area.Sections
+			data["CurrentPath"] = c.Request.URL.Path
+		}
 
 		fontSize := user.Preferences.FontSize
 		if fontSize == 0 {
@@ -721,7 +728,8 @@ func (s *Server) handleProfile(c *gin.Context) {
 		"NoteCount":        noteCount,
 		"ArticleCount":     articleCount,
 		"TagCount":         tagCount,
-		"Sections":         core.Sections,
+		"AllAreas":         core.Areas,
+		"SettingsTab":      "profile",
 	})
 }
 

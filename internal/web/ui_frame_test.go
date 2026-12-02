@@ -19,6 +19,8 @@ func TestHomeAndFrameUseComponents(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	body := w.Body.String()
 	assert.NotContains(t, body, "🎲", "the menu uses SVG icons, not emoji")
-	assert.Contains(t, body, `aria-label="Games"`)
+	// Menu items have a visible label instead of an icon with an aria-label
+	// (docs/architecture/navigation.md §4).
+	assert.Contains(t, body, `<span class="nav-label">Games</span>`, "the menu item has a visible label")
 	assert.Contains(t, body, `<h1 class="home-logo">`)
 }

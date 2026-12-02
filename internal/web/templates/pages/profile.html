@@ -1,6 +1,7 @@
 {{define "content"}}
 <div class="centered-view" data-mobile-title="ATRIA: Profile">
     {{template "flash_message" .}}
+    {{template "settings_nav" .}}
 
     <header class="page-header">
         <div class="profile-identity">
@@ -62,13 +63,18 @@
 
         <fieldset class="profile-sections">
             <legend>Sections in the menu and on the home page</legend>
-            {{range .Sections}}
-            <label class="checkbox-label">
-                <input type="checkbox" name="section" value="{{.Key}}" {{if not (index $.Hidden .Key)}}checked{{end}}>
-                {{.Title}}
-            </label>
+            {{range .AllAreas}}
+            <div class="profile-area">
+                <span class="profile-area-title">{{.Title}}</span>
+                {{range .Sections}}
+                <label class="checkbox-label">
+                    <input type="checkbox" name="section" value="{{.Key}}" {{if not (index $.Hidden .Key)}}checked{{end}}>
+                    {{.Title}}
+                </label>
+                {{end}}
+            </div>
             {{end}}
-            <p class="form-help">A hidden section still works by its address.</p>
+            <p class="form-help">A hidden section is not a tab of its area. An area with all sections hidden leaves the menu. A hidden section still works by its address.</p>
         </fieldset>
 
         <div class="form-actions">

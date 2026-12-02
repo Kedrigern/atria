@@ -45,14 +45,16 @@ const menuToggle = document.getElementById("menu-toggle");
 if (menuToggle) menuToggle.addEventListener("click", toggleSidebar);
 if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeSidebar);
 
-// Marks the menu item of the current page. The settings link points to
-// /settings/rss, but it is active on all /settings pages.
+// Marks the menu item of the current page. An area item lists the paths of
+// its sections in data-paths and is active on all their pages, also on
+// detail pages such as /ebooks/<id>.
 function markActiveNav() {
     const currentPath = window.location.pathname;
+    const under = (path) => currentPath === path || currentPath.startsWith(path + "/");
     document.querySelectorAll(".nav-link").forEach((link) => {
         const href = link.getAttribute("href");
-        const section = href.startsWith("/settings") ? "/settings" : href;
-        const active = href === currentPath || (href !== "/" && currentPath.startsWith(section));
+        const paths = (link.dataset.paths || href).split(" ");
+        const active = href === "/" ? currentPath === "/" : paths.some(under);
         link.classList.toggle("active", active);
         if (active) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
