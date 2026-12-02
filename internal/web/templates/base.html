@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Atria - Personal Mind Palace</title>
         <link rel="stylesheet" href="/static/water.css?v=2" />
-        <link rel="stylesheet" href="/static/style.css?v=28" />
+        <link rel="stylesheet" href="/static/style.css?v=29" />
         <link rel="icon" type="image/png" href="/static/atria.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="theme-color" content="#0d1117" />
@@ -40,6 +40,15 @@
         {{end}}
 
         <main id="main-content">{{template "content" .}}</main>
+
+        {{if .User}}
+        <!-- Phones: the main areas in a bar at the bottom (docs/architecture/navigation.md §5). -->
+        <nav id="bottom-bar" aria-label="Main areas">
+            <a href="/" hx-get="/" hx-target="#main-content" hx-push-url="true" class="nav-link"><span class="icon icon-home" aria-hidden="true"></span><span class="nav-label">Home</span></a>
+            {{range .Areas}}{{if .BottomBar}}<a href="{{.Href}}" hx-get="{{.Href}}" hx-target="#main-content" hx-push-url="true" class="nav-link" data-paths="{{.Paths}}"><span class="icon icon-{{.Icon}}" aria-hidden="true"></span><span class="nav-label">{{.Title}}</span></a>
+            {{end}}{{end}}<a href="/search" hx-get="/search" hx-target="#main-content" hx-push-url="true" class="nav-link"><span class="icon icon-search" aria-hidden="true"></span><span class="nav-label">Search</span></a>
+        </nav>
+        {{end}}
 
         <script src="/static/app.js?v=8"></script>
         <script type="module" src="/static/plugins.js?v=3"></script>

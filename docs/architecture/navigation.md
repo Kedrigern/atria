@@ -1,6 +1,6 @@
 # Navigation
 
-Status: step 1 is built with this document. The bottom bar on phones (step 2) is open.
+Status: steps 1 and 2 are built. Step 3 is an idea.
 
 ## 1. Problem
 
@@ -39,7 +39,7 @@ The profile groups the section checkboxes by area.
 
 ## 4. Labels
 
-On a computer, each menu item shows its icon and its label next to each other. The menu is wider (about 150 px) than the old icon column (60 px). On a screen of 1024 px or less, the menu is behind the button in the top bar, as before, and also shows the labels.
+On a computer, each menu item shows its icon and its label next to each other. The menu is wider (about 150 px) than the old icon column (60 px). On a screen of 1024 px or less, the menu is behind the button in the top bar, as before, and also shows the labels. On a phone (640 px or less), a bar at the bottom of the screen also has Home, Reading, Library, Knowledge and Search, each with an icon over a short label. Games and Settings stay in the menu behind the button. The bottom bar leaves out hidden areas, as the menu does.
 
 ## 5. Steps
 

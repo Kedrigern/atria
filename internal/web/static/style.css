@@ -890,6 +890,45 @@ pre {
     }
 }
 
+/* Bottom bar: only on phones. Games and Settings stay in the menu behind the
+   button in the top bar. */
+#bottom-bar {
+    display: none;
+}
+@media (max-width: 640px) {
+    #bottom-bar {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 120; /* below the open menu and its backdrop */
+        justify-content: space-around;
+        background: var(--background-alt);
+        border-top: 1px solid var(--border);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    #bottom-bar a.nav-link {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        min-height: 56px;
+        justify-content: center;
+        color: var(--text-muted);
+        text-decoration: none;
+        border-top: 3px solid transparent;
+    }
+    #bottom-bar .nav-label {
+        font-size: 0.7rem;
+    }
+    /* The active item has a bar, not only a color (e-ink). */
+    #bottom-bar a.nav-link.active {
+        color: var(--links);
+        border-top-color: currentColor;
+    }
+}
 @media (max-width: 640px) {
     .article-toolbar-mobile-hidden {
         display: none;

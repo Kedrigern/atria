@@ -89,24 +89,26 @@ type Section struct {
 // Area groups sections in the menu: one menu item, with the sections as tabs.
 // See docs/architecture/navigation.md.
 type Area struct {
-	Key      string
-	Title    string
-	Icon     string // the name after "icon-" in style.css
-	Sections []Section
+	Key   string
+	Title string
+	Icon  string // the name after "icon-" in style.css
+	// BottomBar puts the area into the bottom bar on phones.
+	BottomBar bool
+	Sections  []Section
 }
 
 // Areas lists the areas of the menu in menu order, with their sections in tab order.
 var Areas = []Area{
-	{Key: "reading", Title: "Reading", Icon: "book-open", Sections: []Section{
+	{Key: "reading", Title: "Reading", Icon: "book-open", BottomBar: true, Sections: []Section{
 		{Key: "rss", Title: "RSS", Path: "/rss"},
 		{Key: "read", Title: "Read-it-later", Path: "/read"},
 	}},
-	{Key: "library", Title: "Library", Icon: "book", Sections: []Section{
+	{Key: "library", Title: "Library", Icon: "book", BottomBar: true, Sections: []Section{
 		{Key: "ebooks", Title: "E-books", Path: "/ebooks"},
 		{Key: "collections", Title: "Collections", Path: "/collections"},
 		{Key: "manuscripts", Title: "Manuscripts", Path: "/manuscripts"},
 	}},
-	{Key: "knowledge", Title: "Knowledge", Icon: "edit", Sections: []Section{
+	{Key: "knowledge", Title: "Knowledge", Icon: "edit", BottomBar: true, Sections: []Section{
 		{Key: "notes", Title: "Notes", Path: "/notes"},
 		{Key: "tables", Title: "Tables", Path: "/tables"},
 	}},
