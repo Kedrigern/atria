@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -81,18 +82,90 @@ type UserPreferences struct {
 type Section struct {
 	Key   string
 	Title string
+	// Path is the address of the list page of the section.
+	Path string
+}
+
+// Area groups sections in the menu: one menu item, with the sections as tabs.
+// See docs/architecture/navigation.md.
+type Area struct {
+	Key      string
+	Title    string
+	Icon     string // the name after "icon-" in style.css
+	Sections []Section
+}
+
+// Areas lists the areas of the menu in menu order, with their sections in tab order.
+var Areas = []Area{
+	{Key: "reading", Title: "Reading", Icon: "book-open", Sections: []Section{
+		{Key: "rss", Title: "RSS", Path: "/rss"},
+		{Key: "read", Title: "Read-it-later", Path: "/read"},
+	}},
+	{Key: "library", Title: "Library", Icon: "book", Sections: []Section{
+		{Key: "ebooks", Title: "E-books", Path: "/ebooks"},
+		{Key: "collections", Title: "Collections", Path: "/collections"},
+		{Key: "manuscripts", Title: "Manuscripts", Path: "/manuscripts"},
+	}},
+	{Key: "knowledge", Title: "Knowledge", Icon: "edit", Sections: []Section{
+		{Key: "notes", Title: "Notes", Path: "/notes"},
+		{Key: "tables", Title: "Tables", Path: "/tables"},
+	}},
+	{Key: "games", Title: "Games", Icon: "dice", Sections: []Section{
+		{Key: "games", Title: "Games", Path: "/games"},
+	}},
 }
 
 // Sections lists the sections a user can hide, in menu order.
-var Sections = []Section{
-	{Key: "rss", Title: "RSS"},
-	{Key: "read", Title: "Read-it-later"},
-	{Key: "notes", Title: "Notes"},
-	{Key: "manuscripts", Title: "Manuscripts"},
-	{Key: "ebooks", Title: "E-books"},
-	{Key: "collections", Title: "Collections"},
-	{Key: "games", Title: "Games"},
-	{Key: "tables", Title: "Tables"},
+var Sections = func() []Section {
+	var all []Section
+	for _, a := range Areas {
+		all = append(all, a.Sections...)
+	}
+	return all
+}()
+
+// VisibleAreas returns the areas with only the sections that are not hidden.
+// An area without visible sections is left out.
+func VisibleAreas(hidden map[string]bool) []Area {
+	var areas []Area
+	for _, a := range Areas {
+		var sections []Section
+		for _, s := range a.Sections {
+			if !hidden[s.Key] {
+				sections = append(sections, s)
+			}
+		}
+		if len(sections) > 0 {
+			a.Sections = sections
+			areas = append(areas, a)
+		}
+	}
+	return areas
+}
+
+// Href is the address of the menu item: the first visible section.
+func (a Area) Href() string { return a.Sections[0].Path }
+
+// Paths lists the section addresses of the area, separated by spaces, for
+// the script that marks the active menu item.
+func (a Area) Paths() string {
+	paths := make([]string, len(a.Sections))
+	for i, s := range a.Sections {
+		paths[i] = s.Path
+	}
+	return strings.Join(paths, " ")
+}
+
+// AreaOf returns the visible area whose section has the given list path.
+func AreaOf(areas []Area, path string) (Area, bool) {
+	for _, a := range areas {
+		for _, s := range a.Sections {
+			if s.Path == path {
+				return a, true
+			}
+		}
+	}
+	return Area{}, false
 }
 
 // HiddenSectionSet returns the hidden sections as a set, for templates.

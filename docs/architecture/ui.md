@@ -94,7 +94,7 @@ All rounded corners use `--radius: 6px`. The CSS uses two breakpoints only: `640
 
 ### 5.1 The application frame
 
-The frame stays as it is today: a narrow icon sidebar on the left and the main column on the right. On a phone, the sidebar becomes a menu behind the button in the top bar.
+The frame has a sidebar on the left and the main column on the right. The sidebar has the areas of Atria with icons and labels (`navigation.md`). On a phone, the sidebar becomes a menu behind the button in the top bar.
 
 ### 5.2 Page widths
 

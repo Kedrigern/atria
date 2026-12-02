@@ -1,10 +1,10 @@
-const STATIC_CACHE = "atria-static-v34";
+const STATIC_CACHE = "atria-static-v35";
 const STATIC_ASSETS = [
     "/static/water.css?v=2",
-    "/static/style.css?v=27",
+    "/static/style.css?v=28",
     "/static/htmx.min.js?v=2",
     "/static/ebook.js?v=3",
-    "/static/app.js?v=7",
+    "/static/app.js?v=8",
     "/static/plugins.js?v=3",
     "/static/cryptogram.js?v=6",
     "/static/tabulator.min.css",
