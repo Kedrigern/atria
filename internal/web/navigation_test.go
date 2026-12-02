@@ -13,14 +13,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// menuItems returns the labels and links of the main menu, in order.
-func menuItems(page string) [][2]string {
+// navItems returns the labels and links of the menu links in one part of the
+// page: the sidebar or the bottom bar.
+func navItems(page, start, end string) [][2]string {
+	part := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(start) + `(.*?)` + regexp.QuoteMeta(end)).FindStringSubmatch(page)
+	if part == nil {
+		return nil
+	}
 	var items [][2]string
-	for _, m := range regexp.MustCompile(`<a href="([^"]+)"[^>]*class="nav-link"[^>]*>.*?<span class="nav-label">([^<]+)</span></a>`).FindAllStringSubmatch(page, -1) {
+	for _, m := range regexp.MustCompile(`<a href="([^"]+)"[^>]*class="nav-link"[^>]*>.*?<span class="nav-label">([^<]+)</span></a>`).FindAllStringSubmatch(part[1], -1) {
 		items = append(items, [2]string{m[2], m[1]})
 	}
 	return items
 }
+
+// menuItems returns the items of the sidebar menu, in order.
+func menuItems(page string) [][2]string { return navItems(page, `<aside id="sidebar">`, `</aside>`) }
+
+// bottomItems returns the items of the bottom bar for phones, in order.
+func bottomItems(page string) [][2]string { return navItems(page, `<nav id="bottom-bar"`, `</nav>`) }
 
 // tabs returns the area tabs of a page and the active one.
 func tabs(page string) (labels []string, active string) {
@@ -52,6 +63,9 @@ func TestMenuGroupsSectionsIntoAreas(t *testing.T) {
 		{"Games", "/games"}, {"Search", "/search"}, {"Settings", "/profile"},
 	}, menuItems(home), "seven labeled items instead of twelve icons")
 	assert.Contains(t, home, `data-paths="/ebooks /collections /manuscripts"`, "the Library item is active on the pages of all its sections")
+	assert.Equal(t, [][2]string{
+		{"Home", "/"}, {"Reading", "/rss"}, {"Library", "/ebooks"}, {"Knowledge", "/notes"}, {"Search", "/search"},
+	}, bottomItems(home), "the bottom bar on phones has the main areas; Games and Settings stay in the menu")
 
 	labels, active := tabs(getWithCookie(r, "/collections", nil).Body.String())
 	assert.Equal(t, []string{"E-books", "Collections", "Manuscripts"}, labels, "a section list page shows the tabs of its area")
@@ -69,8 +83,9 @@ func TestMenuGroupsSectionsIntoAreas(t *testing.T) {
 	save("rss", "notes", "tables", "games")
 	labels, _ = tabs(getWithCookie(r, "/rss", nil).Body.String())
 	assert.Empty(t, labels, "an area with one visible section has no tabs")
-	for _, item := range menuItems(getWithCookie(r, "/", nil).Body.String()) {
-		assert.NotEqual(t, "Library", item[0], "an area with all sections hidden leaves the menu")
+	home = getWithCookie(r, "/", nil).Body.String()
+	for _, item := range append(menuItems(home), bottomItems(home)...) {
+		assert.NotEqual(t, "Library", item[0], "an area with all sections hidden leaves the menu and the bottom bar")
 	}
 	assert.Equal(t, http.StatusOK, getWithCookie(r, "/ebooks", nil).Code, "a hidden section still opens by its address")
 
