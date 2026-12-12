@@ -50,3 +50,6 @@ The Atria CLI operates independently of the web server's HTTP middleware.
 * The CLI connects **directly to the PostgreSQL database**.
 * Because it circumvents the HTTP layer entirely, the CLI is not blocked by Authelia. 
 * The user context for CLI operations is determined by the `-u, --user` flag or the `ATRIA_USER` environment variable.
+
+## 8. Permissions and API tokens
+For the proposal of API tokens, scopes and one place for the access rules, see [permissions.md](permissions.md).
