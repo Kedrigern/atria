@@ -14,7 +14,9 @@ Authorization: Bearer atria_...
 * The user makes the token on `/profile` (section API tokens) or with `atria token create`. Atria shows it once.
 * `/api/v1/` accepts only tokens. The session cookie and the proxy headers (`Remote-Email`) are ignored, so the group needs no CSRF token.
 * A token does not open the HTML pages or the HTMX routes under `/api/...`.
-* Behind Angie, `/api/v1/` must go around Authelia (`auth_request off`), the same as `/public/`. That configuration is in the infrastructure repository.
+* Behind Angie, `/api/v1/` must go around Authelia (`auth_request off`), the same as `/public/`. That configuration is in the infrastructure repository. The `/api/v1/` location should also clear the `Remote-*` headers; Atria ignores them there, but it costs nothing.
+* `TRUSTED_PROXIES` must contain the address from which Angie connects, so that the limiter sees the real client address. With a wrong value all clients share one address.
+* A token does not pass Authelia. When a person leaves, delete the user in Atria or revoke the tokens on `/settings/tokens`.
 
 ## Scopes
 
@@ -28,7 +30,7 @@ All errors are JSON with an `error` field.
 | --- | --- | --- |
 | 401 | `unauthorized` | No token, or the token is unknown, expired or revoked. The `WWW-Authenticate: Bearer` header says which. |
 | 403 | `insufficient_scope` | The token is valid but lacks the scope in the `scope` field. |
-| 429 | `too many failed attempts` | Too many invalid tokens from this IP address in 15 minutes. |
+| 429 | `too many failed attempts` | Too many invalid tokens from this IP address in 15 minutes. A valid token is never blocked. |
 
 ## Endpoints
 

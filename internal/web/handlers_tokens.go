@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,9 +127,9 @@ func requirePerson(c *gin.Context) bool {
 	return true
 }
 
-// handleTokenCreate makes a token and shows the profile page with the
-// secret. The secret is in this response only: not in a redirect, a flash
-// cookie or a log.
+// handleTokenCreate makes a token and redirects to the profile page, which
+// shows the secret once (Post/Redirect/Get, see tokenReveals). The secret is
+// never in a URL, a cookie or a log.
 func (s *Server) handleTokenCreate(c *gin.Context) {
 	user := s.getUser(c)
 	if user == nil || !requirePerson(c) {
@@ -142,8 +143,10 @@ func (s *Server) handleTokenCreate(c *gin.Context) {
 		return
 	}
 	days, err := strconv.Atoi(c.PostForm("days"))
-	if err != nil || days < 1 {
-		days = int(auth.DefaultTokenTTL.Hours() / 24)
+	if err != nil || !slices.Contains(tokenLifetimes, days) {
+		s.setFlash(c, "error", "Choose how long the token is valid.")
+		c.Redirect(http.StatusFound, "/profile#api-tokens")
+		return
 	}
 
 	secret, tok, err := auth.CreateToken(c.Request.Context(), s.db, user.ID, c.PostForm("name"), scopes, time.Duration(days)*24*time.Hour)
@@ -158,15 +161,12 @@ func (s *Server) handleTokenCreate(c *gin.Context) {
 		return
 	}
 
-	data, err := s.profileData(c, user)
+	key, err := s.tokenReveals.put(user.ID, tok.Name, secret)
 	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to load the profile", err)
+		s.respondError(c, http.StatusInternalServerError, "Failed to show the token", err)
 		return
 	}
-	data["NewTokenSecret"] = secret
-	data["NewTokenName"] = tok.Name
-	c.Header("Cache-Control", "no-store")
-	s.render(c, "profile.html", data)
+	c.Redirect(http.StatusSeeOther, "/profile?new_token="+key+"#api-tokens")
 }
 
 // handleTokenRevoke revokes one token of the user.

@@ -72,21 +72,24 @@ func abortUnauthorized(c *gin.Context, detail string) {
 // the proxy headers.
 func (s *Server) TokenAuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		limiterKey := c.ClientIP()
-		if !s.tokenLimiter.allowed(limiterKey) {
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too many failed attempts"})
-			return
-		}
-
 		secret, ok := bearerToken(c.GetHeader("Authorization"))
 		if !ok {
 			abortUnauthorized(c, "")
 			return
 		}
 
+		// The token is checked before the limiter, so that a valid token
+		// always works: failures from a shared address (an agent platform,
+		// or the proxy when TRUSTED_PROXIES is wrong) must not lock out
+		// everyone behind it. The limiter only slows down invalid tokens.
 		ctx := c.Request.Context()
+		limiterKey := c.ClientIP()
 		tok, err := auth.Authenticate(ctx, s.db, secret)
 		if errors.Is(err, auth.ErrTokenInvalid) {
+			if !s.tokenLimiter.allowed(limiterKey) {
+				c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too many failed attempts"})
+				return
+			}
 			s.tokenLimiter.fail(limiterKey)
 			abortUnauthorized(c, "invalid_token")
 			return
@@ -98,8 +101,15 @@ func (s *Server) TokenAuthMiddleware() gin.HandlerFunc {
 		}
 
 		user, err := core.FindUser(ctx, s.db, tok.UserID.String())
-		if err != nil || user == nil {
+		var userErr *core.UserError
+		if errors.As(err, &userErr) || (err == nil && user == nil) {
+			// The user is gone; ON DELETE CASCADE removes the token soon.
 			abortUnauthorized(c, "invalid_token")
+			return
+		}
+		if err != nil {
+			log.Printf("ERROR: token user lookup: %v", err)
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 			return
 		}
 

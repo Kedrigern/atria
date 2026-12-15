@@ -91,6 +91,10 @@
         <p><strong>Token “{{.NewTokenName}}” is created.</strong> Copy it now: Atria shows it only once and cannot show it again.</p>
         <input type="text" class="form-control token-secret" value="{{.NewTokenSecret}}" readonly aria-label="New API token" autocomplete="off" spellcheck="false">
     </div>
+    {{else if .NewTokenGone}}
+    <div class="flash-message info" role="status">
+        <span>The new token was shown already, or it waited too long. Atria cannot show it again. If you did not copy it, revoke it and create a new one.</span>
+    </div>
     {{end}}
 
     {{if .Tokens}}

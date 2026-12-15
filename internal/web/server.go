@@ -42,6 +42,7 @@ type Server struct {
 	db           *sql.DB
 	loginLimiter *loginLimiter
 	tokenLimiter *loginLimiter
+	tokenReveals *tokenReveals
 	templates    templateCache
 }
 
@@ -97,6 +98,7 @@ func NewServer(db *sql.DB) *Server {
 		loginLimiter: newLoginLimiter(10, 15*time.Minute),
 		// Failed API token attempts per client IP.
 		tokenLimiter: newLoginLimiter(20, 15*time.Minute),
+		tokenReveals: newTokenReveals(),
 	}
 }
 
@@ -582,9 +584,12 @@ func (s *Server) render(c *gin.Context, tmplName string, data gin.H) {
 		}
 		data["CryptogramFontScale"] = strconv.FormatFloat(float64(cryptogramFontSize)/100, 'f', 2, 64)
 
-		// Warn about API tokens that expire soon (permissions.md, 6.1).
-		if n, err := auth.CountExpiringTokens(c.Request.Context(), s.db, user.ID); err == nil {
-			data["ExpiringTokens"] = n
+		// Warn about API tokens that expire soon (permissions.md, 6.1), on
+		// the pages that show the notice: full pages and #main-content swaps.
+		if c.GetHeader("HX-Request") != "true" || c.GetHeader("HX-Target") == "main-content" {
+			if n, err := auth.CountExpiringTokens(c.Request.Context(), s.db, user.ID); err == nil {
+				data["ExpiringTokens"] = n
+			}
 		}
 	}
 
@@ -741,6 +746,16 @@ func (s *Server) handleProfile(c *gin.Context) {
 	if err != nil {
 		s.respondError(c, http.StatusInternalServerError, "Failed to load the profile", err)
 		return
+	}
+	// After the token form, the redirect brings the key of the new token.
+	if key := c.Query("new_token"); key != "" {
+		c.Header("Cache-Control", "no-store")
+		if name, secret, ok := s.tokenReveals.take(key, user.ID); ok {
+			data["NewTokenSecret"] = secret
+			data["NewTokenName"] = name
+		} else {
+			data["NewTokenGone"] = true
+		}
 	}
 	s.render(c, "profile.html", data)
 }

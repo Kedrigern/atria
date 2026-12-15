@@ -168,7 +168,7 @@ Rules:
 * On `/api/v1/`, Atria ignores the cookie and the proxy headers. A request without a valid token gets `401`. Thus a browser session cannot call `/api/v1/` by accident, and the CSRF check is not necessary there.
 * The current HTMX routes are in the group `auth.Group("/api")` in `internal/web/server.go`, which has the cookie and proxy middleware. The `/api/v1/` group must not be inside the `auth` group. It is a separate group on the engine with only the Bearer middleware.
 * Angie lets `/api/v1/` through without Authelia, the same as `/public/`. Atria checks the token itself.
-* Atria limits failed token attempts per client IP with the same limiter as the login.
+* Atria limits failed token attempts per client IP with the same kind of limiter as the login. Atria checks the token first: a valid token always works, and only invalid tokens from an address over the limit get `429`. Thus failures from a shared address (an agent platform, or the proxy itself when `TRUSTED_PROXIES` is wrong) cannot lock out the valid tokens behind it.
 * Atria updates `last_used_at` at most once per minute per token, so that each request does not write to the database.
 * Atria writes one log line per token request with the token ID, the route and the status. The log never contains the token.
 
@@ -296,6 +296,8 @@ The OAuth tokens go into the same `api_tokens` table, with an extra `client_id` 
 * SSRF: with `articles:write` or `rss:write`, an agent gives Atria a URL to download. Hidden instructions can make it a URL of an internal service. The download already goes through `netutil.SafeHTTPClient`. It rejects loopback, private, link-local (with cloud metadata), CGNAT and other reserved ranges, checks every resolved address, and connects to the checked address, so DNS rebinding does not help. Redirects go through the same check. Only the CLI turns the check off (`AllowLocalKey`), and a token cannot reach the CLI. The API must keep using this client.
 * A token in a chat or a log is a leak. The `atria_` prefix lets scanners find it. The user revokes it on `/profile`.
 * `Authorization` headers must not go to the access log of Angie. Make sure that the log format of Angie does not include them.
+* Offboarding: a token does not pass Authelia. When a person leaves, delete the user in Atria or revoke the tokens of the user on `/settings/tokens`. Removing the account only in Authelia leaves the tokens valid (open question 3).
+* `TRUSTED_PROXIES` must contain the address from which Angie connects to Atria (in a container, its container address, not `127.0.0.1`). Otherwise all clients share the address of Angie for the token limiter.
 * The `users` visibility means all users of this Atria. If an agent gets its own user account, it can read every entity with `users` visibility of every user. Section 9.1 fixes this with grants to one person.
 
 ## 11. Plan
@@ -329,7 +331,8 @@ The OAuth tokens go into the same `api_tokens` table, with an extra `client_id` 
    ```
 
    Atria writes one row per change made with a token. It is an open point whether changes made by a person in the browser are also written, and how long the rows stay (for example 1 year). The entity detail and the token on `/profile` can show the list of changes. `entity_id` has `ON DELETE CASCADE`, and `token_id` stays valid after a revoke because the token row stays.
-2. The failed attempts are limited per client IP. Agents in web chats (for example claude.ai) send requests from shared addresses. The failures of one user can then block other users of the same service. Is a limit per token prefix better, or both?
+2. The failed attempts are limited per client IP. Since a valid token is never blocked (section 6.3), the limit slows down only invalid tokens. Is a limit per token prefix also useful?
+3. `/api/v1/` does not go through Authelia. A user who loses access in Authelia (or LDAP) keeps a row in Atria, so the tokens of that user keep working until they expire. Today the admin must delete the user or revoke the tokens on `/settings/tokens` (section 10). Should Atria refuse the tokens of a proxy user who has not been seen through the proxy for some days?
 
 Decided:
 
