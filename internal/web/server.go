@@ -228,6 +228,7 @@ func (s *Server) SetupRouter() *gin.Engine {
 	auth.GET("/tables/:id/export.csv", s.handleTableExportCSV)
 	auth.GET("/settings", func(c *gin.Context) { c.Redirect(http.StatusSeeOther, "/settings/rss") })
 	auth.GET("/settings/users", s.handleUserList)
+	auth.GET("/settings/tokens", s.handleAdminTokenList)
 	auth.GET("/settings/rss", s.handleRSSFeedList)
 	auth.GET("/settings/attachments", s.handleAttachments)
 	auth.GET("/settings/storage", s.handleStorage)
@@ -437,6 +438,7 @@ func (s *Server) SetupRouter() *gin.Engine {
 			apiUsers.POST("/role", s.handleUserRoleUpdate)
 			apiUsers.POST("/delete", s.handleUserDelete)
 		}
+		api.POST("/settings/tokens/:id/revoke", s.handleAdminTokenRevoke)
 
 		// API: Profile
 		api.POST("/profile/preferences", s.handleProfilePreferencesUpdate)

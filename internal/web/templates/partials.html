@@ -155,7 +155,8 @@
 {{define "settings_nav"}}
 <nav class="tab-nav" aria-label="Settings">
     <a href="/profile" {{if eq .SettingsTab "profile"}}class="active" aria-current="page"{{end}}>Profile</a>
-    {{if and .User (eq .User.Role "admin")}}<a href="/settings/users" {{if eq .SettingsTab "users"}}class="active" aria-current="page"{{end}}>Users</a>{{end}}
+    {{if and .User (eq .User.Role "admin")}}<a href="/settings/users" {{if eq .SettingsTab "users"}}class="active" aria-current="page"{{end}}>Users</a>
+    <a href="/settings/tokens" {{if eq .SettingsTab "tokens"}}class="active" aria-current="page"{{end}}>API tokens</a>{{end}}
     <a href="/settings/rss" {{if eq .SettingsTab "rss"}}class="active" aria-current="page"{{end}}>RSS</a>
     <a href="/settings/tags" {{if eq .SettingsTab "tags"}}class="active" aria-current="page"{{end}}>Tags</a>
     <a href="/settings/attachments" {{if eq .SettingsTab "attachments"}}class="active" aria-current="page"{{end}}>Attachments</a>

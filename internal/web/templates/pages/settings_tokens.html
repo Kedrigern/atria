@@ -1,0 +1,50 @@
+{{define "content"}}
+<div class="centered-view wide" data-mobile-title="ATRIA: API tokens">
+    {{template "settings_header" .}}
+
+    <p class="form-help">The API tokens of all users: {{.ActiveTokens}} active. You see the name, the start of the token and its permissions, never the token itself, and you get no access to the user's data. Revoke a token that leaked or that is no longer used. Users manage their own tokens on their profile.</p>
+
+    <div class="table-scroll">
+        <table class="data-list">
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>Name</th>
+                    <th class="col-optional">Token</th>
+                    <th>Permissions</th>
+                    <th>Expires</th>
+                    <th class="col-optional">Last used</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Tokens}}
+                <tr class="token-row-{{.StatusText}}">
+                    <td class="break-all">{{if .UserName}}{{.UserName}}<br>{{end}}<span class="text-muted">{{.UserEmail}}</span></td>
+                    <td>{{.Name}}</td>
+                    <td class="col-optional text-muted token-prefix"><code>{{.Prefix}}…</code></td>
+                    <td class="text-muted token-scopes">{{.ScopeText}}</td>
+                    <td>
+                        {{formatDateOnly .ExpiresAt}}
+                        {{if .ExpiresSoon}}<span class="badge badge-warning">expires soon</span>
+                        {{else if eq .StatusText "expired"}}<span class="badge">expired</span>
+                        {{else if eq .StatusText "revoked"}}<span class="badge badge-danger">revoked</span>{{end}}
+                    </td>
+                    <td class="col-optional text-muted">{{formatDatePtr .LastUsedAt}}</td>
+                    <td>
+                        {{if .Active}}
+                        <form method="post" action="/api/settings/tokens/{{.ID}}/revoke" class="inline-action-form" data-confirm="Revoke the token {{.Name}} of {{.UserEmail}}? Programs that use it lose access.">
+                            <input type="hidden" name="_csrf" value="{{$.CSRFToken}}" />
+                            <button type="submit" class="outline btn-sm btn-danger">Revoke</button>
+                        </form>
+                        {{end}}
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="7" class="page-empty-hint">No user has an API token.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+{{end}}

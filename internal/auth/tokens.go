@@ -263,3 +263,55 @@ func CountExpiringTokens(ctx context.Context, db *sql.DB, userID uuid.UUID) (int
 	}
 	return n, nil
 }
+
+// UserToken is a token with its user, for the admin view.
+type UserToken struct {
+	Token
+	UserEmail string `json:"user_email"`
+	UserName  string `json:"user_name"`
+}
+
+// ListAllTokens returns the tokens of all users, newest first, for the
+// admin. It never holds a secret, and it gives no access to entities.
+func ListAllTokens(ctx context.Context, db *sql.DB) ([]UserToken, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT t.id, t.user_id, t.name, t.token_prefix, t.scopes, t.expires_at, t.last_used_at, t.revoked_at, t.created_at,
+		       u.email, u.display_name
+		FROM api_tokens t JOIN users u ON u.id = t.user_id
+		ORDER BY t.created_at DESC, t.id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list all tokens: %w", err)
+	}
+	defer rows.Close()
+
+	tokens := []UserToken{}
+	for rows.Next() {
+		var ut UserToken
+		var scopes []string
+		if err := rows.Scan(&ut.ID, &ut.UserID, &ut.Name, &ut.Prefix, pq.Array(&scopes), &ut.ExpiresAt, &ut.LastUsedAt, &ut.RevokedAt, &ut.CreatedAt,
+			&ut.UserEmail, &ut.UserName); err != nil {
+			return nil, fmt.Errorf("read token: %w", err)
+		}
+		for _, s := range scopes {
+			ut.Scopes = append(ut.Scopes, Scope(s))
+		}
+		tokens = append(tokens, ut)
+	}
+	return tokens, rows.Err()
+}
+
+// RevokeAnyToken revokes a token of any user; it is for the admin. It
+// returns the token's user, or ErrTokenNotFound.
+func RevokeAnyToken(ctx context.Context, db *sql.DB, tokenID uuid.UUID) (uuid.UUID, error) {
+	var userID uuid.UUID
+	err := db.QueryRowContext(ctx,
+		`UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1 RETURNING user_id`,
+		tokenID).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, ErrTokenNotFound
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("revoke token: %w", err)
+	}
+	return userID, nil
+}

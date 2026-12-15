@@ -263,7 +263,7 @@ def pages(base):
         ("19-campaign", found["campaign"]), ("20-games-single", "/games?tab=single"), ("21-book", "/games/books/sample-stories"),
         ("22-manuscripts", "/manuscripts"), ("23-manuscript", found["manuscript"]),
         ("24-collections", "/collections"), ("25-collection", found["collection"]),
-        ("26-api-tokens", "/profile#api-tokens"),
+        ("26-api-tokens", "/profile#api-tokens"), ("27-admin-tokens", "/settings/tokens"),
     ]
     return [(name, path) for name, path in result if path]
 
