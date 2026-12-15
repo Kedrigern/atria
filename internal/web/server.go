@@ -2,6 +2,7 @@ package web
 
 import (
 	"atria/internal/articles"
+	"atria/internal/auth"
 	"atria/internal/core"
 	"atria/internal/games"
 	"atria/internal/manuscripts"
@@ -143,8 +144,6 @@ func (s *Server) AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		user.AuthSource = authSource
-
 		if authSource == core.AuthSourceProxy {
 			groups := c.GetHeader("Remote-Groups")
 			newRole := core.RoleUser
@@ -166,18 +165,18 @@ func (s *Server) AuthMiddleware() gin.HandlerFunc {
 			}
 		}
 
-		c.Set("currentUser", user)
+		auth.SetPrincipal(c, auth.NewPersonPrincipal(user, authSource))
 		c.Next()
 	}
 }
 
-// getUser
+// getUser returns the user of the request's principal, or nil when the
+// request is not authenticated.
 func (s *Server) getUser(c *gin.Context) *core.User {
-	val, exists := c.Get("currentUser")
-	if !exists {
-		return nil
+	if p := auth.FromContext(c); p != nil {
+		return p.User
 	}
-	return val.(*core.User)
+	return nil
 }
 
 func (s *Server) SetupRouter() *gin.Engine {
@@ -875,11 +874,11 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 }
 
 func (s *Server) handleLogout(c *gin.Context) {
-	user := s.getUser(c)
+	principal := auth.FromContext(c)
 
 	s.endSession(c)
 
-	if user != nil && user.AuthSource == core.AuthSourceProxy {
+	if principal != nil && principal.Source == core.AuthSourceProxy {
 		logoutURL := os.Getenv("SSO_LOGOUT_URL")
 		if logoutURL != "" {
 			c.Redirect(http.StatusFound, logoutURL)
