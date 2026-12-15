@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"atria/internal/auth"
 	"atria/internal/core"
 	"atria/internal/testutil"
 	"atria/internal/web"
@@ -17,8 +18,10 @@ import (
 )
 
 type authResponse struct {
-	Email string    `json:"email"`
-	Role  core.Role `json:"role"`
+	Email     string          `json:"email"`
+	Role      core.Role       `json:"role"`
+	Source    core.AuthSource `json:"source"`
+	AllScopes bool            `json:"all_scopes"`
 }
 
 // proxyClientIP is the RemoteAddr used in tests so it matches PROXY_ALLOWLIST.
@@ -41,19 +44,19 @@ func runAuthTest(t *testing.T, srv *web.Server, env, atriaUser, headerEmail, hea
 	// Apply middleware under test.
 	r.Use(srv.AuthMiddleware())
 
-	// Test route returns currentUser values from context.
+	// Test route returns the principal from context.
 	r.GET("/test", func(c *gin.Context) {
-		val, exists := c.Get("currentUser")
-		if !exists {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "User missing in context"})
+		p := auth.FromContext(c)
+		if p == nil || p.User == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Principal missing in context"})
 			return
 		}
-		user, ok := val.(*core.User)
-		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid user type in context"})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"email": user.Email, "role": user.Role})
+		c.JSON(http.StatusOK, gin.H{
+			"email":      p.User.Email,
+			"role":       p.User.Role,
+			"source":     p.Source,
+			"all_scopes": p.Scopes.IsAll(),
+		})
 	})
 
 	req, err := http.NewRequest(http.MethodGet, "/test", nil)
@@ -96,6 +99,8 @@ func TestAuthMiddleware(t *testing.T) {
 
 		resp := decodeAuthResponse(t, w)
 		assert.Equal(t, testUser.Email, resp.Email)
+		assert.Equal(t, core.AuthSourceProxy, resp.Source)
+		assert.True(t, resp.AllScopes, "a person behind the proxy has every scope")
 
 		// The proxy has no login event in Atria; the request is the login.
 		user, err := core.FindUser(t.Context(), db, testUser.Email)
@@ -122,6 +127,8 @@ func TestAuthMiddleware(t *testing.T) {
 
 		resp := decodeAuthResponse(t, w)
 		assert.Equal(t, testUser.Email, resp.Email)
+		assert.Equal(t, core.AuthSourceLocal, resp.Source)
+		assert.True(t, resp.AllScopes, "a local user has every scope")
 	})
 
 	t.Run("Development: Header takes precedence over ATRIA_USER", func(t *testing.T) {
@@ -148,5 +155,43 @@ func TestAuthMiddleware(t *testing.T) {
 		updatedUser, err := core.FindUser(t.Context(), db, testUser.Email)
 		require.NoError(t, err)
 		assert.Equal(t, core.RoleAdmin, updatedUser.Role)
+	})
+}
+
+func TestLogoutRedirectDependsOnAuthSource(t *testing.T) {
+	db, testUser := testutil.SetupTestDB(t)
+	defer db.Close()
+
+	t.Setenv("PROXY_AUTH_HEADER", "Remote-Email")
+	t.Setenv("PROXY_ALLOWLIST", "10.0.0.1")
+	t.Setenv("SSO_LOGOUT_URL", "https://sso.example.com/logout")
+
+	router := web.NewServer(db).SetupRouter()
+
+	logout := func(proxyEmail string) *httptest.ResponseRecorder {
+		req, err := http.NewRequest(http.MethodGet, "/logout", nil)
+		require.NoError(t, err)
+		req.RemoteAddr = proxyClientIP
+		if proxyEmail != "" {
+			req.Header.Set("Remote-Email", proxyEmail)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+
+	t.Run("proxy user goes to the SSO logout", func(t *testing.T) {
+		t.Setenv("ATRIA_ENV", "production")
+		w := logout(testUser.Email)
+		require.Equal(t, http.StatusFound, w.Code)
+		assert.Equal(t, "https://sso.example.com/logout", w.Header().Get("Location"))
+	})
+
+	t.Run("local user goes to the login page", func(t *testing.T) {
+		t.Setenv("ATRIA_ENV", "development")
+		t.Setenv("ATRIA_USER", testUser.Email)
+		w := logout("")
+		require.Equal(t, http.StatusFound, w.Code)
+		assert.Equal(t, "/login", w.Header().Get("Location"))
 	})
 }
