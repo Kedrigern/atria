@@ -41,6 +41,7 @@ var StaticFS embed.FS
 type Server struct {
 	db           *sql.DB
 	loginLimiter *loginLimiter
+	tokenLimiter *loginLimiter
 	templates    templateCache
 }
 
@@ -91,7 +92,12 @@ func debugLog(format string, args ...any) {
 }
 
 func NewServer(db *sql.DB) *Server {
-	return &Server{db: db, loginLimiter: newLoginLimiter(10, 15*time.Minute)}
+	return &Server{
+		db:           db,
+		loginLimiter: newLoginLimiter(10, 15*time.Minute),
+		// Failed API token attempts per client IP.
+		tokenLimiter: newLoginLimiter(20, 15*time.Minute),
+	}
 }
 
 // isProxyAllowed checks whether the direct TCP connection (RemoteAddr) is in the PROXY_ALLOWLIST.
@@ -205,6 +211,9 @@ func (s *Server) SetupRouter() *gin.Engine {
 	r.GET("/data/attachments/:year/:month/:filename", s.handleProtectedAttachment)
 	r.GET("/public/articles/:id", s.handlePublicArticle)
 	r.GET("/public/notes/:id", s.handlePublicNote)
+
+	// API for agents and scripts: tokens only, outside the auth group.
+	s.registerAPIV1(r)
 
 	auth := r.Group("/")
 	auth.Use(s.AuthMiddleware())
