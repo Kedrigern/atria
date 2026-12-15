@@ -90,6 +90,8 @@ type Principal struct {
 
 A person in the browser gets all scopes. Thus the web UI keeps working without a change. Only a token principal has fewer scopes.
 
+Today the field `core.User.AuthSource` holds how the user logged in. `Principal.Source` replaces it, and the field is removed from `core.User`, so that the source is stored in one place only.
+
 ## 6. API tokens
 
 ### 6.1 Data
@@ -114,7 +116,8 @@ erDiagram
 * The token has the form `atria_` plus 32 random bytes in base64url. The prefix lets secret scanners find a leaked token.
 * The database stores only the SHA-256 of the token, the same as the sessions table. A database leak does not give usable tokens.
 * `token_prefix` holds the first characters of the token. The profile page shows it, so that the user can tell the tokens apart.
-* Each token must have an expiry date. The default is 90 days and the maximum is 365 days.
+* Each token must have an expiry date. The default is 90 days and the maximum is 365 days. A token without expiry is not possible, not even for a script on the server.
+* Atria warns the user before a token expires. From 14 days before the expiry, Atria shows a notice on every page and marks the token on `/profile`. `GET /api/v1/me` returns `expires_at`, so that a script can warn too. Atria has no e-mail sending today. An e-mail warning can come later.
 * A revoke sets `revoked_at`. The row stays, so that the log can still name the token.
 * When a user is deleted, the tokens are deleted (`ON DELETE CASCADE`).
 
@@ -163,6 +166,7 @@ Rules:
 
 * Atria accepts tokens only on the new route group `/api/v1/`. The HTML pages and the current HTMX `/api/...` routes do not accept tokens.
 * On `/api/v1/`, Atria ignores the cookie and the proxy headers. A request without a valid token gets `401`. Thus a browser session cannot call `/api/v1/` by accident, and the CSRF check is not necessary there.
+* The current HTMX routes are in the group `auth.Group("/api")` in `internal/web/server.go`, which has the cookie and proxy middleware. The `/api/v1/` group must not be inside the `auth` group. It is a separate group on the engine with only the Bearer middleware.
 * Angie lets `/api/v1/` through without Authelia, the same as `/public/`. Atria checks the token itself.
 * Atria limits failed token attempts per client IP with the same limiter as the login.
 * Atria updates `last_used_at` at most once per minute per token, so that each request does not write to the database.
@@ -180,8 +184,8 @@ The first phase has one endpoint: `GET /api/v1/me`. It returns the user and the 
 | `articles:write` | Save a URL, edit, archive, tag and attach files to articles. |
 | `notes:read` | List, read and search notes and folders. |
 | `notes:write` | Create and edit notes and folders, tag, link, attach files. |
-| `manuscripts:read` | Read manuscripts and their metadata. |
-| `manuscripts:write` | Create and edit manuscripts, publish them as e-books. |
+| `manuscripts:read` | Read manuscripts and their metadata, export them (for example to EPUB). |
+| `manuscripts:write` | Upload, create and edit manuscripts (Markdown). |
 | `ebooks:read` | List and download e-books. |
 | `ebooks:write` | Import and edit e-books. |
 | `rss:read` | Read feeds and items. |
@@ -191,11 +195,15 @@ The first phase has one endpoint: `GET /api/v1/me`. It returns the user and the 
 | `collections:read` | Read collections. |
 | `collections:write` | Create and edit collections. |
 | `tags:read` | List tags and the entities with a tag. |
+| `tags:write` | Add and remove tags on entities. |
 
 Rules:
 
 * `X:write` includes `X:read`. An agent that creates a note must be able to read it back.
-* A tag, a link or an attachment belongs to an entity. To change it, the token needs the write scope of that entity type.
+* An entity that a token creates is always `private`. The token cannot choose the visibility (section 7.2).
+* To add or remove a tag, the token needs `tags:write` and the read scope of the entity type. For example, `tags:write` with `articles:read` lets an agent tag articles but not change their text. The ACL still applies: only the owner can change the tags of an entity. `tags:write` includes `tags:read`.
+* A link or an attachment belongs to an entity. To change it, the token needs the write scope of that entity type.
+* To make an e-book from a manuscript, the token needs `manuscripts:read` (the source) and `ebooks:write` (the new e-book).
 * Search returns only the entity types that the token can read. A token with only `articles:read` does not find notes.
 * `tags:read` shows the tag names and counts. To open an entity with the tag, the token also needs the read scope of its type.
 
@@ -205,6 +213,7 @@ These actions stay with a person in the browser or the CLI:
 
 * Delete an entity.
 * Change visibility. A token cannot make private data public.
+* Rename, merge or delete a tag. These change the tags of all entities at once.
 * Manage tokens.
 * Administration: users, storage, RSS retention.
 
@@ -284,6 +293,7 @@ The OAuth tokens go into the same `api_tokens` table, with an extra `client_id` 
 ## 10. Security notes
 
 * Prompt injection: an agent reads saved articles and RSS items, which are text from other people. Such text can contain instructions for the agent. The limits in section 7.2 keep the damage small. The user must give an agent only the scopes that the task needs.
+* SSRF: with `articles:write` or `rss:write`, an agent gives Atria a URL to download. Hidden instructions can make it a URL of an internal service. The download already goes through `netutil.SafeHTTPClient`. It rejects loopback, private, link-local (with cloud metadata), CGNAT and other reserved ranges, checks every resolved address, and connects to the checked address, so DNS rebinding does not help. Redirects go through the same check. Only the CLI turns the check off (`AllowLocalKey`), and a token cannot reach the CLI. The API must keep using this client.
 * A token in a chat or a log is a leak. The `atria_` prefix lets scanners find it. The user revokes it on `/profile`.
 * `Authorization` headers must not go to the access log of Angie. Make sure that the log format of Angie does not include them.
 * The `users` visibility means all users of this Atria. If an agent gets its own user account, it can read every entity with `users` visibility of every user. Section 9.1 fixes this with grants to one person.
@@ -296,11 +306,32 @@ The OAuth tokens go into the same `api_tokens` table, with an extra `client_id` 
 | 2 | Migration `api_tokens`, token service, CLI `atria token create/list/revoke`. | No |
 | 3 | `/api/v1/` group, Bearer middleware, `requireScope`, route guard test, `GET /api/v1/me`. | Yes |
 | 4 | Token management on `/profile`. | Yes |
-| 5 | Angie: `/api/v1/` without Authelia, in `infra/`. Check the log format. | Yes, on the server |
+| 5 | Angie: `/api/v1/` without Authelia, in the separate infrastructure repository. Check the log format. | Yes, on the server |
 | 6+ | Phase 2: `internal/acl`, guard test, one service per PR. | No |
 
 ## 12. Open questions
 
-1. Can a token have no expiry, for example for a script on the server? This proposal says no.
-2. Does each entity get the token that created it, for example `entities.created_by_token`? This shows what an agent did, but it adds a column to a central table.
-3. Does the admin see the tokens of all users, or only their count?
+1. How does Atria record what an agent did? A column `entities.created_by_token` shows only who created an entity, and it adds a column to a central table. A separate audit table shows every change:
+
+   ```mermaid
+   erDiagram
+       entities ||--o{ entity_events : has
+       api_tokens ||--o{ entity_events : made
+       entity_events {
+           bigint id PK
+           uuid entity_id FK
+           uuid user_id FK
+           uuid token_id FK "null for a person"
+           text action "create, update, tag, untag, attach, archive"
+           jsonb detail "for example the tag name"
+           timestamp created_at
+       }
+   ```
+
+   Atria writes one row per change made with a token. It is an open point whether changes made by a person in the browser are also written, and how long the rows stay (for example 1 year). The entity detail and the token on `/profile` can show the list of changes. `entity_id` has `ON DELETE CASCADE`, and `token_id` stays valid after a revoke because the token row stays.
+2. The failed attempts are limited per client IP. Agents in web chats (for example claude.ai) send requests from shared addresses. The failures of one user can then block other users of the same service. Is a limit per token prefix better, or both?
+
+Decided:
+
+* A token always has an expiry (section 6.1).
+* The admin sees the tokens of all users with the name, the prefix, the scopes, the expiry and the last use, and can revoke them. The admin never sees the full token and gets no access to the entities of the user.
