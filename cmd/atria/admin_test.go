@@ -22,6 +22,7 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 	noteEditFile, noteEditTitle, noteEditPath = "", "", ""
 	manuscriptPath, manuscriptReplace, manuscriptFormat, manuscriptOut = "/", false, "epub", ""
 	collectionOrder, collectionDescription = "manual", ""
+	tokenScopes, tokenDays = nil, 90
 	for _, name := range []string{"title", "path", "file"} {
 		noteEditCmd.Flags().Lookup(name).Changed = false
 	}

@@ -37,6 +37,16 @@ Used to manage instance accounts and access. No user context required.
 * `atria user role <email|uuid> <user|admin>`
   Changes the permission role of an existing user.
 
+### API tokens (`token`)
+Tokens for agents and scripts. They work on the user given by `--user` or `ATRIA_USER`. See `docs/architecture/permissions.md`.
+
+* `atria token create <name> --scope=SCOPE... [--days=90]`
+  Creates a token and prints it once; Atria stores only its hash. Repeat `--scope` or separate the scopes with commas. A token expires after at most 365 days. `atria token create --help` lists the scopes.
+* `atria token list [--format=table|csv|json]`
+  Lists the tokens with their prefix, scopes, status (active, expires soon, expired, revoked), expiry and last use. It never shows the token itself.
+* `atria token revoke <id|short id|name>`
+  Revokes a token. The row stays, so the list still shows it.
+
 ---
 
 ## 3. Content Management (Domain Specific)
