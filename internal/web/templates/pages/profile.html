@@ -82,5 +82,95 @@
         </div>
     </form>
     <p class="form-help">The CLI has more settings.</p>
+
+    <h2 class="section-title" id="api-tokens">API tokens</h2>
+    <p class="form-help">A token lets an AI agent or a script use Atria in your name through <code>/api/v1/</code>. It has only the permissions you choose. No token can delete anything, change who can see an entity, manage tokens or administer Atria. Give a token only the permissions its task needs.</p>
+
+    {{if .NewTokenSecret}}
+    <div class="flash-message success new-token" role="status">
+        <p><strong>Token “{{.NewTokenName}}” is created.</strong> Copy it now: Atria shows it only once and cannot show it again.</p>
+        <input type="text" class="form-control token-secret" value="{{.NewTokenSecret}}" readonly aria-label="New API token" autocomplete="off" spellcheck="false">
+    </div>
+    {{end}}
+
+    {{if .Tokens}}
+    <div class="table-scroll">
+        <table class="data-list">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Token</th>
+                    <th>Permissions</th>
+                    <th>Expires</th>
+                    <th class="col-optional">Last used</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Tokens}}
+                <tr class="token-row-{{.StatusText}}">
+                    <td>{{.Name}}</td>
+                    <td class="text-muted token-prefix"><code>{{.Prefix}}…</code></td>
+                    <td class="text-muted token-scopes">{{.ScopeText}}</td>
+                    <td>
+                        {{formatDateOnly .ExpiresAt}}
+                        {{if .ExpiresSoon}}<span class="badge badge-warning">expires soon</span>
+                        {{else if eq .StatusText "expired"}}<span class="badge">expired</span>
+                        {{else if eq .StatusText "revoked"}}<span class="badge badge-danger">revoked</span>{{end}}
+                    </td>
+                    <td class="col-optional text-muted">{{formatDatePtr .LastUsedAt}}</td>
+                    <td>
+                        {{if .Active}}
+                        <form method="post" action="/api/profile/tokens/{{.ID}}/revoke" class="inline-action-form" data-confirm="Revoke the token {{.Name}}? Programs that use it lose access.">
+                            <input type="hidden" name="_csrf" value="{{$.CSRFToken}}" />
+                            <button type="submit" class="outline btn-sm btn-danger">Revoke</button>
+                        </form>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <p class="page-empty-hint">You have no API tokens.</p>
+    {{end}}
+
+    <details class="help-box"{{if not .Tokens}} open{{end}}>
+        <summary>Create a token</summary>
+        <form method="post" action="/api/profile/tokens" class="narrow-form">
+            <input type="hidden" name="_csrf" value="{{.CSRFToken}}" />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="token-name">Name</label>
+                    <input id="token-name" type="text" name="name" required maxlength="100" placeholder="claude.ai summaries" class="form-control" autocomplete="off" />
+                    <p class="form-help">So that you know where the token is used.</p>
+                </div>
+                <div class="form-group">
+                    <label for="token-days">Expires after</label>
+                    <select id="token-days" name="days" class="form-control">
+                        {{range .TokenLifetimes}}
+                        <option value="{{.}}" {{if eq . $.DefaultTokenLifetime}}selected{{end}}>{{.}} days</option>
+                        {{end}}
+                    </select>
+                    <p class="form-help">Atria warns you 14 days before.</p>
+                </div>
+            </div>
+            <fieldset class="token-scope-choice">
+                <legend>Permissions</legend>
+                {{range .ScopeKinds}}
+                <div class="token-scope-kind">
+                    <span class="token-scope-title">{{.Title}}</span>
+                    <label class="checkbox-label"><input type="checkbox" name="scope" value="{{.Read}}"> read</label>
+                    {{if .Write}}<label class="checkbox-label"><input type="checkbox" name="scope" value="{{.Write}}"> write</label>{{end}}
+                </div>
+                {{end}}
+                <p class="form-help">Write includes read. Tags: write adds and removes tags on the entities that the token can read.</p>
+            </fieldset>
+            <div class="form-actions">
+                <button type="submit" class="btn-primary">Create token</button>
+            </div>
+        </form>
+    </details>
 </div>
 {{end}}

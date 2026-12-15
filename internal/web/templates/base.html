@@ -39,7 +39,7 @@
         </aside>
         {{end}}
 
-        <main id="main-content">{{template "content" .}}</main>
+        <main id="main-content">{{template "page_notices" .}}{{template "content" .}}</main>
 
         {{if .User}}
         <!-- Phones: the main areas in a bar at the bottom (docs/architecture/navigation.md §5). -->

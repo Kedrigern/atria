@@ -227,6 +227,9 @@ def seed(binary, env, work):
         run(binary, env, "manuscript", "import", "--path", "/books", str(work / "mlynar.md"))
         run(binary, env, "collection", "create", "Reading list")
         run(binary, env, "collection", "add", "Reading list", "Weekend reading", "Paměti mlynáře")
+        run(binary, env, "token", "create", "claude.ai summaries", "--scope", "articles:read,tags:write")
+        run(binary, env, "token", "create", "Old backup script", "--scope", "notes:read", "--days", "30")
+        run(binary, env, "token", "revoke", "Old backup script")
     finally:
         server.shutdown()
 
@@ -260,6 +263,7 @@ def pages(base):
         ("19-campaign", found["campaign"]), ("20-games-single", "/games?tab=single"), ("21-book", "/games/books/sample-stories"),
         ("22-manuscripts", "/manuscripts"), ("23-manuscript", found["manuscript"]),
         ("24-collections", "/collections"), ("25-collection", found["collection"]),
+        ("26-api-tokens", "/profile#api-tokens"),
     ]
     return [(name, path) for name, path in result if path]
 
