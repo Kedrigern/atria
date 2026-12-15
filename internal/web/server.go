@@ -441,6 +441,8 @@ func (s *Server) SetupRouter() *gin.Engine {
 		// API: Profile
 		api.POST("/profile/preferences", s.handleProfilePreferencesUpdate)
 		api.POST("/profile/font-size", s.handleFontSizeAdjust)
+		api.POST("/profile/tokens", s.handleTokenCreate)
+		api.POST("/profile/tokens/:id/revoke", s.handleTokenRevoke)
 	}
 
 	return r
@@ -577,6 +579,11 @@ func (s *Server) render(c *gin.Context, tmplName string, data gin.H) {
 			cryptogramFontSize = 100
 		}
 		data["CryptogramFontScale"] = strconv.FormatFloat(float64(cryptogramFontSize)/100, 'f', 2, 64)
+
+		// Warn about API tokens that expire soon (permissions.md, 6.1).
+		if n, err := auth.CountExpiringTokens(c.Request.Context(), s.db, user.ID); err == nil {
+			data["ExpiringTokens"] = n
+		}
 	}
 
 	data["Flash"] = s.getFlash(c)
@@ -591,6 +598,11 @@ func (s *Server) render(c *gin.Context, tmplName string, data gin.H) {
 			return template.New(tmplName).Funcs(s.getTemplateFuncs()).
 				ParseFS(TemplatesFS, "templates/partials.html", "templates/pages/"+tmplName)
 		})
+		if err == nil && c.GetHeader("HX-Target") == "main-content" {
+			// A page swapped into #main-content carries the notices that the
+			// full page shows above its content.
+			err = t.ExecuteTemplate(c.Writer, "page_notices", data)
+		}
 		if err == nil {
 			err = t.ExecuteTemplate(c.Writer, "content", data)
 		}
@@ -723,22 +735,12 @@ func (s *Server) handleProfile(c *gin.Context) {
 		return
 	}
 
-	ctx := c.Request.Context()
-
-	var noteCount, articleCount, tagCount int
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM notes WHERE owner_id = $1`, user.ID).Scan(&noteCount)
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM articles WHERE owner_id = $1`, user.ID).Scan(&articleCount)
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tags WHERE owner_id = $1`, user.ID).Scan(&tagCount)
-
-	s.render(c, "profile.html", gin.H{
-		"User":             user,
-		"SSOManagementURL": os.Getenv("SSO_MANAGEMENT_URL"),
-		"NoteCount":        noteCount,
-		"ArticleCount":     articleCount,
-		"TagCount":         tagCount,
-		"AllAreas":         core.Areas,
-		"SettingsTab":      "profile",
-	})
+	data, err := s.profileData(c, user)
+	if err != nil {
+		s.respondError(c, http.StatusInternalServerError, "Failed to load the profile", err)
+		return
+	}
+	s.render(c, "profile.html", data)
 }
 
 func (s *Server) handleProfilePreferencesUpdate(c *gin.Context) {

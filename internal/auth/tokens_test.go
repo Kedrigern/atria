@@ -176,3 +176,15 @@ func TestParseScopes(t *testing.T) {
 	_, err = auth.ParseScopes([]string{"notes:delete"})
 	assert.ErrorContains(t, err, "notes:delete")
 }
+
+func TestTokenInputErrorsAreInputErrors(t *testing.T) {
+	db, user := testutil.SetupTestDB(t)
+	defer db.Close()
+
+	_, _, err := auth.CreateToken(t.Context(), db, user.ID, "", []auth.Scope{auth.ScopeNotesRead}, time.Hour)
+	var inputErr *auth.InputError
+	assert.ErrorAs(t, err, &inputErr)
+
+	_, err = auth.ParseScopes(nil)
+	assert.ErrorAs(t, err, &inputErr)
+}

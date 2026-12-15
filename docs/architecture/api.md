@@ -11,7 +11,7 @@ GET /api/v1/me HTTP/1.1
 Authorization: Bearer atria_...
 ```
 
-* The user makes the token with `atria token create` (later also on `/profile`). Atria shows it once.
+* The user makes the token on `/profile` (section API tokens) or with `atria token create`. Atria shows it once.
 * `/api/v1/` accepts only tokens. The session cookie and the proxy headers (`Remote-Email`) are ignored, so the group needs no CSRF token.
 * A token does not open the HTML pages or the HTMX routes under `/api/...`.
 * Behind Angie, `/api/v1/` must go around Authelia (`auth_request off`), the same as `/public/`. That configuration is in the infrastructure repository.

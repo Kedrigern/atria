@@ -47,6 +47,16 @@ var (
 	ErrTokenNotFound = errors.New("API token not found")
 )
 
+// InputError is a token request that Atria rejects, with a message that can
+// be shown to the user.
+type InputError struct{ msg string }
+
+func (e *InputError) Error() string { return e.msg }
+
+func inputErrorf(format string, args ...any) error {
+	return &InputError{msg: fmt.Sprintf(format, args...)}
+}
+
 // Token is a stored API token. It never holds the secret.
 type Token struct {
 	ID         uuid.UUID  `json:"id"`
@@ -95,14 +105,14 @@ func ParseScopes(names []string) ([]Scope, error) {
 	for _, name := range names {
 		s := Scope(strings.TrimSpace(name))
 		if !s.Valid() {
-			return nil, fmt.Errorf("unknown scope %q", name)
+			return nil, inputErrorf("unknown scope %q", name)
 		}
 		if !slices.Contains(scopes, s) {
 			scopes = append(scopes, s)
 		}
 	}
 	if len(scopes) == 0 {
-		return nil, errors.New("a token needs at least one scope")
+		return nil, inputErrorf("a token needs at least one scope")
 	}
 	return scopes, nil
 }
@@ -113,20 +123,20 @@ func ParseScopes(names []string) ([]Scope, error) {
 func CreateToken(ctx context.Context, db *sql.DB, userID uuid.UUID, name string, scopes []Scope, ttl time.Duration) (string, *Token, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", nil, errors.New("a token needs a name")
+		return "", nil, inputErrorf("a token needs a name")
 	}
 	if len([]rune(name)) > maxTokenNameLen {
-		return "", nil, fmt.Errorf("the token name is longer than %d characters", maxTokenNameLen)
+		return "", nil, inputErrorf("the token name is longer than %d characters", maxTokenNameLen)
 	}
 	scopes, err := ParseScopes(scopeNames(scopes))
 	if err != nil {
 		return "", nil, err
 	}
 	if ttl <= 0 {
-		return "", nil, errors.New("the token lifetime must be positive")
+		return "", nil, inputErrorf("the token lifetime must be positive")
 	}
 	if ttl > MaxTokenTTL {
-		return "", nil, fmt.Errorf("the token lifetime is longer than %d days", int(MaxTokenTTL.Hours()/24))
+		return "", nil, inputErrorf("the token lifetime is longer than %d days", int(MaxTokenTTL.Hours()/24))
 	}
 
 	raw := make([]byte, 32)
@@ -237,4 +247,19 @@ func Authenticate(ctx context.Context, db *sql.DB, secret string) (*Token, error
 		).Scan(&t.LastUsedAt)
 	}
 	return t, nil
+}
+
+// CountExpiringTokens returns how many active tokens of userID expire within
+// TokenExpiryWarning. Every page shows a notice when it is not zero.
+func CountExpiringTokens(ctx context.Context, db *sql.DB, userID uuid.UUID) (int, error) {
+	var n int
+	err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM api_tokens
+		WHERE user_id = $1 AND revoked_at IS NULL
+		  AND expires_at > NOW() AND expires_at <= NOW() + make_interval(secs => $2)`,
+		userID, TokenExpiryWarning.Seconds()).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count expiring tokens: %w", err)
+	}
+	return n, nil
 }

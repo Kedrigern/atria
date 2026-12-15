@@ -2110,3 +2110,19 @@ details.toc a:focus {
 .book-story-title {
     font-size: var(--text-lg);
 }
+
+/* API tokens on /profile (docs/architecture/permissions.md, 6.2). */
+/* Same width as the content of .centered-view (800px minus its padding). */
+.token-expiry-notice {
+    box-sizing: border-box;
+    width: calc(100% - 80px);
+    max-width: 720px;
+    margin: 20px auto 0;
+}
+.new-token p { margin: 0 0 8px; }
+.token-secret { font-family: monospace; width: 100%; }
+.token-scopes { font-size: 0.85rem; }
+.token-row-revoked td, .token-row-expired td { opacity: 0.6; }
+.token-scope-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; }
+.token-scope-title { min-width: 8rem; font-weight: 600; }
+.token-prefix { white-space: nowrap; }

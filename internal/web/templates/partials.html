@@ -104,6 +104,17 @@
 <a href="/tags/{{.}}" class="tag">#{{.}}</a>
 {{end}}
 
+{{define "page_notices"}}
+{{if .ExpiringTokens}}
+<div class="flash-message info token-expiry-notice" role="status">
+    <span>
+        {{if eq .ExpiringTokens 1}}An API token expires{{else}}{{.ExpiringTokens}} API tokens expire{{end}} within 14 days.
+        <a href="/profile#api-tokens">Review the tokens</a>
+    </span>
+</div>
+{{end}}
+{{end}}
+
 {{define "flash_message"}}
 {{if .Flash}}
 <div class="flash-message {{.Flash.Type}}" role="status">
