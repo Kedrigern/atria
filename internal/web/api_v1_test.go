@@ -88,8 +88,18 @@ func TestAPIV1Me(t *testing.T) {
 		require.Equal(t, http.StatusOK, getWithCookie(r, "/api/tags/options", sessionCookieFrom(postLogin(r, user.Email, "pass", nil))).Code, "the route exists")
 		for _, path := range []string{"/profile", "/notes", "/api/tags/options"} {
 			w := apiGet(r, path, "Bearer "+secret)
-			assert.NotEqual(t, http.StatusOK, w.Code, path)
+			assert.Equal(t, http.StatusUnauthorized, w.Code, path)
 		}
+	})
+
+	t.Run("an expired token gets 401", func(t *testing.T) {
+		old, oldTok, err := auth.CreateToken(t.Context(), db, user.ID, "old", []auth.Scope{auth.ScopeNotesRead}, time.Hour)
+		require.NoError(t, err)
+		_, err = db.Exec(`UPDATE api_tokens SET created_at = NOW() - interval '2 hours', expires_at = NOW() - interval '1 second' WHERE id = $1`, oldTok.ID)
+		require.NoError(t, err)
+		w := apiGet(r, "/api/v1/me", "Bearer "+old)
+		assert.Equal(t, http.StatusUnauthorized, w.Code)
+		assert.Contains(t, w.Header().Get("WWW-Authenticate"), "invalid_token")
 	})
 
 	t.Run("a revoked token gets 401", func(t *testing.T) {
@@ -116,7 +126,31 @@ func TestAPIV1FailedAttemptsAreLimited(t *testing.T) {
 	for range 3 {
 		assert.Equal(t, http.StatusUnauthorized, apiGet(r, "/api/v1/me", "Bearer atria_wrong").Code)
 	}
-	assert.Equal(t, http.StatusTooManyRequests, apiGet(r, "/api/v1/me", "Bearer "+secret).Code, "the IP is blocked, even with a valid token")
+	assert.Equal(t, http.StatusTooManyRequests, apiGet(r, "/api/v1/me", "Bearer atria_wrong").Code, "more invalid tokens are slowed down")
+	assert.Equal(t, http.StatusOK, apiGet(r, "/api/v1/me", "Bearer "+secret).Code, "a valid token from the same address still works")
+	assert.Equal(t, http.StatusTooManyRequests, apiGet(r, "/api/v1/me", "Bearer atria_wrong").Code, "a valid request does not reset the limit")
+}
+
+// Behind a proxy, the limit applies to the client address from
+// X-Forwarded-For, so one client's failures do not block another client.
+func TestAPIV1LimiterUsesClientIPBehindProxy(t *testing.T) {
+	db, _ := testutil.SetupTestDB(t)
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.1")
+	srv := NewServer(db)
+	srv.tokenLimiter = newLoginLimiter(2, time.Minute)
+	r := newTestRouter(t, srv)
+
+	from := func(client string) func(*http.Request) {
+		return func(req *http.Request) {
+			req.RemoteAddr = "10.0.0.1:4000"
+			req.Header.Set("X-Forwarded-For", client)
+		}
+	}
+	for range 2 {
+		apiGet(r, "/api/v1/me", "Bearer atria_wrong", from("203.0.113.5"))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, apiGet(r, "/api/v1/me", "Bearer atria_wrong", from("203.0.113.5")).Code)
+	assert.Equal(t, http.StatusUnauthorized, apiGet(r, "/api/v1/me", "Bearer atria_wrong", from("198.51.100.7")).Code, "another client is not blocked")
 }
 
 func TestAPIV1RequireScope(t *testing.T) {

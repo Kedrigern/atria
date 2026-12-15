@@ -38,15 +38,32 @@ func TestProfileTokenManagement(t *testing.T) {
 		"scope": {"articles:read", "tags:write"},
 		"days":  {"30"},
 	})
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	secret := tokenInPage.FindString(w.Body.String())
-	require.NotEmpty(t, secret, "the page shows the new token")
-	assert.Contains(t, w.Body.String(), "only once")
-	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+	// Post/Redirect/Get: the form answers with a redirect, which carries a
+	// one-time key, never the secret.
+	require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+	location := w.Header().Get("Location")
+	require.True(t, strings.HasPrefix(location, "/profile?new_token="), location)
+	assert.False(t, tokenInPage.MatchString(location), "the secret is not in the URL")
+	assert.False(t, tokenInPage.MatchString(w.Body.String()))
 	for _, cookie := range w.Result().Cookies() {
-		assert.NotContains(t, cookie.Value, secret, "the token is not in a cookie")
+		assert.False(t, tokenInPage.MatchString(cookie.Value), "the secret is not in a cookie")
 	}
-	assert.Empty(t, w.Header().Get("Location"))
+
+	// A browser does not send the #fragment.
+	location, _, _ = strings.Cut(location, "#")
+	shown := getWithCookie(r, location, nil)
+	require.Equal(t, http.StatusOK, shown.Code)
+	secret := tokenInPage.FindString(shown.Body.String())
+	require.NotEmpty(t, secret, "the page shows the new token")
+	assert.Contains(t, shown.Body.String(), "only once")
+	assert.Equal(t, "no-store", shown.Header().Get("Cache-Control"))
+
+	reload := getWithCookie(r, location, nil)
+	assert.False(t, tokenInPage.MatchString(reload.Body.String()), "a reload does not show the token again")
+	assert.Contains(t, reload.Body.String(), "was shown already")
+	list, err := auth.ListTokens(t.Context(), db, user.ID)
+	require.NoError(t, err)
+	assert.Len(t, list, 1, "a reload makes no second token")
 
 	tok, err := auth.Authenticate(t.Context(), db, secret)
 	require.NoError(t, err)
@@ -74,6 +91,15 @@ func TestProfileTokenManagement(t *testing.T) {
 	t.Run("an unknown permission is not created", func(t *testing.T) {
 		w := postForm(r, "/api/profile/tokens", user, url.Values{"name": {"x"}, "scope": {"admin:write"}})
 		assert.Equal(t, http.StatusFound, w.Code)
+		list, _ := auth.ListTokens(t.Context(), db, user.ID)
+		assert.Len(t, list, 1)
+	})
+
+	t.Run("a lifetime that is not one of the choices is not created", func(t *testing.T) {
+		for _, days := range []string{"", "0", "-5", "abc", "45", "99999999999"} {
+			w := postForm(r, "/api/profile/tokens", user, url.Values{"name": {"x"}, "scope": {"notes:read"}, "days": {days}})
+			assert.Equal(t, http.StatusFound, w.Code, days)
+		}
 		list, _ := auth.ListTokens(t.Context(), db, user.ID)
 		assert.Len(t, list, 1)
 	})
