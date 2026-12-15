@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"atria/internal/core"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gofrs/uuid/v5"
 )
 
 // tokenLifetimes are the choices of the token form, in days.
@@ -118,6 +120,7 @@ func requirePerson(c *gin.Context) bool {
 	p := auth.FromContext(c)
 	if p == nil || p.Source == core.AuthSourceToken {
 		c.String(http.StatusForbidden, "Forbidden")
+		c.Abort()
 		return false
 	}
 	return true
@@ -187,4 +190,88 @@ func (s *Server) handleTokenRevoke(c *gin.Context) {
 		s.setFlash(c, "success", "The token is revoked. Programs that use it get no access.")
 	}
 	c.Redirect(http.StatusFound, "/profile#api-tokens")
+}
+
+// adminTokenRow is a token with its user as the admin page lists it.
+type adminTokenRow struct {
+	tokenRow
+	UserEmail string
+	UserName  string
+}
+
+// requireAdminPerson lets through an admin who is a person in the browser.
+// Others get a flash and go to the settings.
+func (s *Server) requireAdminPerson(c *gin.Context) *core.User {
+	user := s.getUser(c)
+	if user == nil {
+		return nil
+	}
+	if user.Role != core.RoleAdmin || !requirePerson(c) {
+		if !c.IsAborted() {
+			s.setFlash(c, "error", "Access denied.")
+			c.Redirect(http.StatusSeeOther, "/settings/rss")
+		}
+		return nil
+	}
+	return user
+}
+
+// handleAdminTokenList shows the tokens of all users to the admin: name,
+// prefix, scopes, expiry and last use. Never the secret, and no access to
+// the users' entities (permissions.md, section 12).
+func (s *Server) handleAdminTokenList(c *gin.Context) {
+	admin := s.requireAdminPerson(c)
+	if admin == nil {
+		return
+	}
+
+	tokens, err := auth.ListAllTokens(c.Request.Context(), s.db)
+	if err != nil {
+		s.respondError(c, http.StatusInternalServerError, "Failed to list tokens", err)
+		return
+	}
+
+	now := time.Now()
+	rows := make([]adminTokenRow, 0, len(tokens))
+	active := 0
+	for _, t := range tokens {
+		row := tokenRows([]auth.Token{t.Token}, now)[0]
+		if row.Active {
+			active++
+		}
+		rows = append(rows, adminTokenRow{tokenRow: row, UserEmail: t.UserEmail, UserName: t.UserName})
+	}
+
+	s.render(c, "settings_tokens.html", gin.H{
+		"Tokens":       rows,
+		"ActiveTokens": active,
+		"SettingsTab":  "tokens",
+	})
+}
+
+// handleAdminTokenRevoke lets the admin revoke a token of any user, for
+// example a leaked one.
+func (s *Server) handleAdminTokenRevoke(c *gin.Context) {
+	admin := s.requireAdminPerson(c)
+	if admin == nil {
+		return
+	}
+
+	err := auth.ErrTokenNotFound
+	var ownerID, tokenID uuid.UUID
+	if id, parseErr := core.ParseUUID(c.Param("id")); parseErr == nil {
+		tokenID = id
+		ownerID, err = auth.RevokeAnyToken(c.Request.Context(), s.db, id)
+	}
+	switch {
+	case errors.Is(err, auth.ErrTokenNotFound):
+		s.setFlash(c, "error", "The token was not found.")
+	case err != nil:
+		s.respondError(c, http.StatusInternalServerError, "Failed to revoke the token", err)
+		return
+	default:
+		log.Printf("admin: %s revoked API token %s of user %s", admin.Email, tokenID, ownerID)
+		s.setFlash(c, "success", "The token is revoked.")
+	}
+	c.Redirect(http.StatusSeeOther, "/settings/tokens")
 }

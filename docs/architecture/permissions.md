@@ -1,6 +1,6 @@
 # Permissions
 
-Status: in progress. Built: the principal (PR 1 of the plan), API tokens and `atria token` (PR 2), the `/api/v1/` group with `GET /api/v1/me` (PR 3), token management on `/profile` with the expiry notice (PR 4). The API itself is described in [api.md](api.md).
+Status: in progress. Built: the principal (PR 1 of the plan), API tokens and `atria token` (PR 2), the `/api/v1/` group with `GET /api/v1/me` (PR 3), token management on `/profile` with the expiry notice (PR 4), the admin view of all tokens on `/settings/tokens`. The API itself is described in [api.md](api.md).
 
 This document describes how Atria decides who can do what. It covers the current model, the API tokens for agents and scripts, and the later move of the access rules to one place. MCP and OAuth are a later phase. The design keeps them possible, but this document does not specify them.
 
@@ -334,4 +334,4 @@ The OAuth tokens go into the same `api_tokens` table, with an extra `client_id` 
 Decided:
 
 * A token always has an expiry (section 6.1).
-* The admin sees the tokens of all users with the name, the prefix, the scopes, the expiry and the last use, and can revoke them. The admin never sees the full token and gets no access to the entities of the user.
+* The admin sees the tokens of all users with the name, the prefix, the scopes, the expiry and the last use, and can revoke them (`/settings/tokens`). The admin never sees the full token and gets no access to the entities of the user. Atria logs each revoke by an admin.
