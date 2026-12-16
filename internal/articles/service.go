@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 	"atria/internal/netutil"
 
@@ -377,7 +378,7 @@ func findActiveEntityByTitle(ctx context.Context, db *sql.DB, ownerID uuid.UUID,
 	var id uuid.UUID
 	query := `
 		SELECT id FROM entities
-		WHERE owner_id = $1 AND type = $2 AND title = $3 AND parent_id IS NULL AND deleted_at IS NULL
+		WHERE ` + acl.OwnedSQL("", 1) + ` AND type = $2 AND title = $3 AND parent_id IS NULL AND deleted_at IS NULL
 		LIMIT 1
 	`
 	err := db.QueryRowContext(ctx, query, ownerID, entityType, title).Scan(&id)
@@ -391,7 +392,7 @@ func FindArticleByURL(ctx context.Context, db *sql.DB, ownerID uuid.UUID, urlStr
 		SELECT e.id, e.owner_id, e.type, e.title, e.slug, e.created_at
 		FROM entities e
 		JOIN articles a ON a.id = e.id
-		WHERE e.owner_id = $1
+		WHERE ` + acl.OwnedSQL("e", 1) + `
 		  AND a.original_url = $2
 		  AND e.deleted_at IS NULL
 		LIMIT 1
@@ -437,10 +438,10 @@ func GetSharedArticle(ctx context.Context, db *sql.DB, id, viewerID uuid.UUID) (
 		SELECT id, short_id, parent_id, owner_id, type, visibility, title, slug, path, created_at, updated_at, deleted_at,
 		       original_url, domain, is_archived, user_note, html_content, text_content
 		FROM articles_full_view
-		WHERE id = $1 AND owner_id <> $2 AND visibility IN ($3, $4)
+		WHERE id = $1 AND ` + acl.SharedSQL("", 2) + `
 	`
 	var a core.Article
-	err := db.QueryRowContext(ctx, query, id, viewerID, core.VisibilityUsers, core.VisibilityPublic).Scan(
+	err := db.QueryRowContext(ctx, query, id, viewerID).Scan(
 		&a.ID, &a.ShortID, &a.ParentID, &a.OwnerID, &a.Type, &a.Visibility, &a.Title, &a.Slug, &a.Path, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 		&a.OriginalURL, &a.Domain, &a.IsArchived, &a.UserNote, &a.HTMLContent, &a.TextContent,
 	)
@@ -459,7 +460,7 @@ func GetArticle(ctx context.Context, db *sql.DB, id, ownerID uuid.UUID) (*core.A
 		SELECT id, short_id, parent_id, owner_id, type, visibility, title, slug, path, created_at, updated_at, deleted_at,
 		       original_url, domain, is_archived, user_note, html_content, text_content
 		FROM articles_full_view
-		WHERE id = $1 AND owner_id = $2
+		WHERE id = $1 AND ` + acl.OwnedSQL("", 2) + `
 	`
 	var a core.Article
 	err := db.QueryRowContext(ctx, query, id, ownerID).Scan(
@@ -478,7 +479,7 @@ func GetArticle(ctx context.Context, db *sql.DB, id, ownerID uuid.UUID) (*core.A
 // GetArticleText retrieves the plain text content of a saved article.
 func GetArticleText(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUID) (string, error) {
 	var content sql.NullString
-	query := `SELECT a.text_content FROM articles a JOIN entities e ON e.id = a.id WHERE a.id = $1 AND e.owner_id = $2`
+	query := `SELECT a.text_content FROM articles a JOIN entities e ON e.id = a.id WHERE a.id = $1 AND ` + acl.OwnedSQL("e", 2)
 	err := db.QueryRowContext(ctx, query, articleID, ownerID).Scan(&content)
 	if err == sql.ErrNoRows {
 		return "", core.NewUserError("article content not found")
@@ -492,7 +493,7 @@ func GetArticleText(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 // GetArticleHTML retrieves the raw HTML content of a saved article.
 func GetArticleHTML(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUID) (string, error) {
 	var htmlContent sql.NullString
-	query := `SELECT a.html_content FROM articles a JOIN entities e ON e.id = a.id WHERE a.id = $1 AND e.owner_id = $2`
+	query := `SELECT a.html_content FROM articles a JOIN entities e ON e.id = a.id WHERE a.id = $1 AND ` + acl.OwnedSQL("e", 2)
 	err := db.QueryRowContext(ctx, query, articleID, ownerID).Scan(&htmlContent)
 	if err == sql.ErrNoRows {
 		return "", core.NewUserError("article content not found")
@@ -506,7 +507,7 @@ func GetArticleHTML(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 // GetArticleMarkdown retrieves the HTML content and converts it to beautiful Markdown.
 func GetArticleMarkdown(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUID) (string, error) {
 	var htmlContent sql.NullString
-	query := `SELECT a.html_content FROM articles a JOIN entities e ON e.id = a.id WHERE a.id = $1 AND e.owner_id = $2`
+	query := `SELECT a.html_content FROM articles a JOIN entities e ON e.id = a.id WHERE a.id = $1 AND ` + acl.OwnedSQL("e", 2)
 	err := db.QueryRowContext(ctx, query, articleID, ownerID).Scan(&htmlContent)
 	if err == sql.ErrNoRows {
 		return "", core.NewUserError("article content not found")
@@ -533,7 +534,7 @@ func ListArticles(ctx context.Context, db *sql.DB, ownerID uuid.UUID, limit, off
 	query := `
 			SELECT id, title, domain, created_at, char_count, tags
 			FROM articles_inbox_view
-			WHERE owner_id = $1
+			WHERE ` + acl.OwnedSQL("", 1) + `
 			ORDER BY created_at DESC
 			LIMIT $2 OFFSET $3
 		`
@@ -558,7 +559,7 @@ func ListArticles(ctx context.Context, db *sql.DB, ownerID uuid.UUID, limit, off
 // CountArticles returns the number of articles in the read-it-later inbox of the owner.
 func CountArticles(ctx context.Context, db *sql.DB, ownerID uuid.UUID) (int, error) {
 	var count int
-	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM articles_inbox_view WHERE owner_id = $1`, ownerID).Scan(&count)
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM articles_inbox_view WHERE `+acl.OwnedSQL("", 1), ownerID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count articles: %w", err)
 	}
@@ -570,7 +571,7 @@ func DeleteArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUID
 	result, err := db.ExecContext(ctx, `
 		UPDATE entities
 		SET deleted_at = CURRENT_TIMESTAMP
-		WHERE id = $1 AND owner_id = $2 AND type = $3 AND deleted_at IS NULL
+		WHERE id = $1 AND `+acl.WritableSQL("", 2)+` AND type = $3 AND deleted_at IS NULL
 	`, articleID, ownerID, core.TypeArticle)
 	if err != nil {
 		return fmt.Errorf("failed to delete article: %w", err)
@@ -593,7 +594,7 @@ func ArchiveArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 		WHERE id IN (
 			SELECT id
 			FROM entities
-			WHERE id = $1 AND owner_id = $2 AND type = $3 AND deleted_at IS NULL
+			WHERE id = $1 AND ` + acl.WritableSQL("", 2) + ` AND type = $3 AND deleted_at IS NULL
 		)
 	`
 	result, err := db.ExecContext(ctx, query, articleID, ownerID, core.TypeArticle)
@@ -610,7 +611,7 @@ func RefetchArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 		SELECT a.original_url
 		FROM articles a
 		JOIN entities e ON e.id = a.id
-		WHERE a.id = $1 AND e.owner_id = $2 AND e.deleted_at IS NULL`,
+		WHERE a.id = $1 AND `+acl.WritableSQL("e", 2)+` AND e.deleted_at IS NULL`,
 		articleID, ownerID).Scan(&originalURL)
 	if err == sql.ErrNoRows {
 		return core.NewUserError("article not found")
@@ -630,7 +631,7 @@ func RefetchArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	_, err = tx.ExecContext(ctx, "UPDATE entities SET title = $1, updated_at = NOW() WHERE id = $2 AND owner_id = $3", title, articleID, ownerID)
+	_, err = tx.ExecContext(ctx, "UPDATE entities SET title = $1, updated_at = NOW() WHERE id = $2 AND "+acl.WritableSQL("", 3), title, articleID, ownerID)
 	if err != nil {
 		return err
 	}
@@ -650,7 +651,7 @@ func UpdateUserNote(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 		UPDATE articles
 		SET user_note = $1
 		WHERE id IN (
-			SELECT id FROM entities WHERE id = $2 AND owner_id = $3 AND type = $4 AND deleted_at IS NULL
+			SELECT id FROM entities WHERE id = $2 AND ` + acl.WritableSQL("", 3) + ` AND type = $4 AND deleted_at IS NULL
 		)
 	`
 	result, err := db.ExecContext(ctx, query, userNote, articleID, ownerID, core.TypeArticle)

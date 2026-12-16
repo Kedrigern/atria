@@ -310,6 +310,50 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 		r.ServeHTTP(w, req)
 		assert.Equal(t, http.StatusNotFound, w.Code)
 	})
+
+	// The article is visible to all users, so the attacker can read it, but
+	// only its owner can change it (docs/architecture/permissions.md, section 3).
+	articleID := core.NewUUID()
+	_, err = db.ExecContext(ctx, `INSERT INTO entities (id, owner_id, type, visibility, title, slug) VALUES ($1, $2, 'article', 'users', 'Jak se mele mouka', 'jak-se-mele-mouka')`, articleID, owner.ID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO articles (id, original_url, domain, html_content, text_content, user_note)
+		VALUES ($1, 'https://example.com/mouka', 'example.com', '<p>Zrno se drtí mezi kameny.</p>', 'Zrno se drtí mezi kameny.', 'Poslat tátovi.')`, articleID)
+	require.NoError(t, err)
+	articleURL := "/api/articles/" + articleID.String()
+	articleState := func() (title, userNote string, archived, deleted bool) {
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT e.title, a.user_note, a.is_archived, e.deleted_at IS NOT NULL
+			FROM entities e JOIN articles a ON a.id = e.id WHERE e.id = $1`, articleID).Scan(&title, &userNote, &archived, &deleted))
+		return
+	}
+
+	t.Run("article archive, delete, refetch and note", func(t *testing.T) {
+		// The handlers answer 404 or 500 today; the rule is that the request
+		// fails and the article does not change.
+		for _, action := range []string{"/archive", "/delete", "/refetch"} {
+			assert.GreaterOrEqual(t, postForm(r, articleURL+action, attacker, url.Values{}).Code, http.StatusBadRequest,
+				"another user cannot call %s on the article", action)
+		}
+		w := postForm(r, articleURL+"/note", attacker, url.Values{"user_note": {"Přepsáno útočníkem"}})
+		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot change the note on the article")
+
+		title, userNote, archived, deleted := articleState()
+		assert.Equal(t, "Jak se mele mouka", title, "the title of the owner stays")
+		assert.Equal(t, "Poslat tátovi.", userNote, "the note of the owner stays")
+		assert.False(t, archived, "the article stays in the inbox of the owner")
+		assert.False(t, deleted, "the article is not deleted")
+	})
+
+	t.Run("article owner still changes the article", func(t *testing.T) {
+		asUser(t, owner)
+		assert.Equal(t, http.StatusSeeOther, postForm(r, articleURL+"/note", owner, url.Values{"user_note": {"Přečíst v neděli."}}).Code)
+		assert.Equal(t, http.StatusSeeOther, postForm(r, articleURL+"/archive", owner, url.Values{}).Code)
+		assert.Equal(t, http.StatusSeeOther, postForm(r, articleURL+"/delete", owner, url.Values{}).Code)
+
+		_, userNote, archived, deleted := articleState()
+		assert.Equal(t, "Přečíst v neděli.", userNote, "the owner can change the note")
+		assert.True(t, archived, "the owner can archive the article")
+		assert.True(t, deleted, "the owner can delete the article")
+	})
 }
 
 func TestAttachmentServing(t *testing.T) {
