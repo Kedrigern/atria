@@ -10,6 +10,7 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"github.com/lib/pq"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 )
 
@@ -29,10 +30,10 @@ func GetPublicNote(ctx context.Context, db *sql.DB, id uuid.UUID) (*core.Note, e
 		SELECT id, short_id, parent_id, owner_id, type, visibility, title, slug, path, created_at, updated_at, deleted_at,
 		       icon, markdown_content
 		FROM notes_full_view
-		WHERE id = $1 AND visibility = $2
+		WHERE id = $1 AND ` + acl.PublicSQL("") + `
 	`
 	var n core.Note
-	err := db.QueryRowContext(ctx, query, id, core.VisibilityPublic).Scan(
+	err := db.QueryRowContext(ctx, query, id).Scan(
 		&n.ID, &n.ShortID, &n.ParentID, &n.OwnerID, &n.Type, &n.Visibility, &n.Title, &n.Slug, &n.Path, &n.CreatedAt, &n.UpdatedAt, &n.DeletedAt,
 		&n.Icon, &n.MarkdownContent,
 	)
@@ -52,10 +53,10 @@ func GetSharedNote(ctx context.Context, db *sql.DB, id, viewerID uuid.UUID) (*co
 		SELECT id, short_id, parent_id, owner_id, type, visibility, title, slug, path, created_at, updated_at, deleted_at,
 		       icon, markdown_content
 		FROM notes_full_view
-		WHERE id = $1 AND owner_id <> $2 AND visibility IN ($3, $4)
+		WHERE id = $1 AND ` + acl.SharedSQL("", 2) + `
 	`
 	var n core.Note
-	err := db.QueryRowContext(ctx, query, id, viewerID, core.VisibilityUsers, core.VisibilityPublic).Scan(
+	err := db.QueryRowContext(ctx, query, id, viewerID).Scan(
 		&n.ID, &n.ShortID, &n.ParentID, &n.OwnerID, &n.Type, &n.Visibility, &n.Title, &n.Slug, &n.Path, &n.CreatedAt, &n.UpdatedAt, &n.DeletedAt,
 		&n.Icon, &n.MarkdownContent,
 	)
@@ -74,7 +75,7 @@ func GetNote(ctx context.Context, db *sql.DB, id, ownerID uuid.UUID) (*core.Note
 		SELECT id, short_id, parent_id, owner_id, type, visibility, title, slug, path, created_at, updated_at, deleted_at,
 		       icon, markdown_content
 		FROM notes_full_view
-		WHERE id = $1 AND owner_id = $2
+		WHERE id = $1 AND ` + acl.OwnedSQL("", 2) + `
 	`
 	var n core.Note
 	err := db.QueryRowContext(ctx, query, id, ownerID).Scan(
@@ -154,7 +155,7 @@ func FindNotes(ctx context.Context, db *sql.DB, ownerID uuid.UUID, identifier st
 		SELECT n.id, n.title, COALESCE(entity_path(n.parent_id), '/') AS path, n.created_at, COALESCE(LENGTH(nt.markdown_content), 0) AS char_count
 		FROM entities n
 		JOIN notes nt ON n.id = nt.id
-		WHERE n.owner_id = $1 AND n.type = 'note'
+		WHERE ` + acl.OwnedSQL("n", 1) + ` AND n.type = 'note'
 	`
 	var args []interface{}
 
@@ -198,12 +199,12 @@ func ListNotes(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]NoteSummar
 		WITH RECURSIVE tree AS (
 			SELECT id, '/' || slug::text AS full_path, 1 AS depth
 			FROM entities
-			WHERE owner_id = $1 AND parent_id IS NULL
+			WHERE ` + acl.OwnedSQL("", 1) + ` AND parent_id IS NULL
 			UNION ALL
 			SELECT e.id, t.full_path || '/' || e.slug, t.depth + 1
 			FROM entities e
 			JOIN tree t ON e.parent_id = t.id
-			WHERE e.owner_id = $1 AND t.depth < 100
+			WHERE ` + acl.OwnedSQL("e", 1) + ` AND t.depth < 100
 		)
 		SELECT e.id, e.title, COALESCE(p.full_path, '/') AS path, e.created_at,
 		       COALESCE(LENGTH(n.markdown_content), 0) AS char_count,
@@ -216,7 +217,7 @@ func ListNotes(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]NoteSummar
 		LEFT JOIN tree p ON p.id = e.parent_id
 		LEFT JOIN rel_entity_tags ret ON ret.entity_id = e.id
 		LEFT JOIN tags t ON t.id = ret.tag_id AND t.owner_id = e.owner_id
-		WHERE e.owner_id = $1 AND e.deleted_at IS NULL AND e.type = 'note'
+		WHERE ` + acl.OwnedSQL("e", 1) + ` AND e.deleted_at IS NULL AND e.type = 'note'
 		GROUP BY e.id, e.title, p.full_path, e.created_at, n.markdown_content
 		ORDER BY path ASC, e.title ASC
 	`
@@ -247,7 +248,7 @@ func DeleteEntity(ctx context.Context, db *sql.DB, ownerID uuid.UUID, entityID u
 	var deletedAt sql.NullTime
 
 	// No deleted_at IS NULL filter — we need to see trashed entities too.
-	queryType := `SELECT type, deleted_at FROM entities WHERE id = $1 AND owner_id = $2`
+	queryType := `SELECT type, deleted_at FROM entities WHERE id = $1 AND ` + acl.WritableSQL("", 2)
 	err := db.QueryRowContext(ctx, queryType, entityID, ownerID).Scan(&entityType, &deletedAt)
 	if err == sql.ErrNoRows {
 		return core.NewUserError("entity not found or you don't have permission")
@@ -265,14 +266,14 @@ func DeleteEntity(ctx context.Context, db *sql.DB, ownerID uuid.UUID, entityID u
 	}
 
 	if hard {
-		queryHard := `DELETE FROM entities WHERE id = $1 AND owner_id = $2`
+		queryHard := `DELETE FROM entities WHERE id = $1 AND ` + acl.WritableSQL("", 2)
 		if _, err = db.ExecContext(ctx, queryHard, entityID, ownerID); err != nil {
 			return fmt.Errorf("failed to hard delete entity: %w", err)
 		}
 	} else {
 		querySoft := `
 			WITH RECURSIVE targets AS (
-				SELECT id FROM entities WHERE id = $1 AND owner_id = $2
+				SELECT id FROM entities WHERE id = $1 AND ` + acl.WritableSQL("", 2) + `
 				UNION ALL
 				SELECT e.id FROM entities e INNER JOIN targets t ON e.parent_id = t.id
 			)
@@ -291,7 +292,7 @@ func DeleteEntity(ctx context.Context, db *sql.DB, ownerID uuid.UUID, entityID u
 // GetNoteContent retrieves the raw markdown content of a specific note.
 func GetNoteContent(ctx context.Context, db *sql.DB, ownerID, noteID uuid.UUID) (string, error) {
 	var content string
-	query := `SELECT n.markdown_content FROM notes n JOIN entities e ON e.id = n.id WHERE n.id = $1 AND e.owner_id = $2`
+	query := `SELECT n.markdown_content FROM notes n JOIN entities e ON e.id = n.id WHERE n.id = $1 AND ` + acl.OwnedSQL("e", 2)
 	err := db.QueryRowContext(ctx, query, noteID, ownerID).Scan(&content)
 	if err == sql.ErrNoRows {
 		return "", core.NewUserError("note content not found")
@@ -318,7 +319,7 @@ func UpdateNote(ctx context.Context, db *sql.DB, ownerID, noteID uuid.UUID, titl
 	result, err := tx.ExecContext(ctx, `
 		UPDATE entities
 		SET title = $1, slug = $2, path = $3, parent_id = $4, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $5 AND owner_id = $6 AND type = $7 AND deleted_at IS NULL
+		WHERE id = $5 AND `+acl.WritableSQL("", 6)+` AND type = $7 AND deleted_at IS NULL
 	`, title, noteSlug(title), path, parentID, noteID, ownerID, core.TypeNote)
 	if err != nil {
 		return fmt.Errorf("failed to update note metadata: %w", err)

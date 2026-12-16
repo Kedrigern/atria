@@ -311,6 +311,22 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, w.Code)
 	})
 
+	t.Run("note update and delete", func(t *testing.T) {
+		// The handlers answer 500 today; the rule is that the request fails
+		// and the note does not change.
+		w := postForm(r, "/api/notes/"+note.ID.String()+"/update", attacker,
+			url.Values{"title": {"Přepsáno"}, "path": {"/"}, "markdown_content": {"pwned"}})
+		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot change the note")
+		w = postForm(r, "/api/notes/"+note.ID.String()+"/delete", attacker, url.Values{})
+		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot delete the note")
+
+		got, err := notes.GetNote(ctx, db, note.ID, owner.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "Owner note", got.Title, "the title of the owner stays")
+		assert.Equal(t, "secret", got.MarkdownContent, "the content of the owner stays")
+		assert.Nil(t, got.DeletedAt, "the note is not in the trash")
+	})
+
 	// The article is visible to all users, so the attacker can read it, but
 	// only its owner can change it (docs/architecture/permissions.md, section 3).
 	articleID := core.NewUUID()
