@@ -313,7 +313,8 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 
 	t.Run("note update and delete", func(t *testing.T) {
 		// The handlers answer 500 today; the rule is that the request fails
-		// and the note does not change.
+		// and the note does not change. The update goes through
+		// notes.UpdateNote, the delete through core.SoftDeleteEntity.
 		w := postForm(r, "/api/notes/"+note.ID.String()+"/update", attacker,
 			url.Values{"title": {"Přepsáno"}, "path": {"/"}, "markdown_content": {"pwned"}})
 		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot change the note")
