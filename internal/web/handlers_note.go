@@ -7,6 +7,7 @@ import (
 	"atria/internal/links"
 	"atria/internal/mdcheck"
 	"atria/internal/notes"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -153,7 +154,7 @@ func (s *Server) handleNoteUpdate(c *gin.Context) {
 	}
 	content := c.PostForm("markdown_content")
 	if err := notes.UpdateNote(c.Request.Context(), s.db, user.ID, id, title, path, content); err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to save note", err)
+		s.respondNoteError(c, "Failed to save note", err)
 		return
 	}
 
@@ -259,7 +260,7 @@ func (s *Server) handleNoteDelete(c *gin.Context) {
 	}
 
 	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, id); err != nil {
-		s.renderError(c, http.StatusInternalServerError, "Failed to delete note")
+		s.respondNoteError(c, "Failed to delete note", err)
 		return
 	}
 
@@ -348,4 +349,14 @@ func (s *Server) handleNoteExportEPUB(c *gin.Context) {
 	}
 
 	c.FileAttachment(tempPath, note.Slug+".epub")
+}
+
+// respondNoteError answers 404 when the note does not exist, is deleted or
+// belongs to another user, and 500 for any other error.
+func (s *Server) respondNoteError(c *gin.Context, message string, err error) {
+	if errors.Is(err, core.ErrNotFound) {
+		s.renderError(c, http.StatusNotFound, "Note not found")
+		return
+	}
+	s.respondError(c, http.StatusInternalServerError, message, err)
 }

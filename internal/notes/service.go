@@ -329,7 +329,7 @@ func UpdateNote(ctx context.Context, db *sql.DB, ownerID, noteID uuid.UUID, titl
 		return fmt.Errorf("failed to verify note update: %w", err)
 	}
 	if rowsAffected == 0 {
-		return core.NewUserError("note not found")
+		return core.NewNotFoundError("note not found")
 	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE notes SET markdown_content = $1 WHERE id = $2`, content, noteID); err != nil {
