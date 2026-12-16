@@ -576,9 +576,15 @@ func DeleteArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUID
 	if err != nil {
 		return fmt.Errorf("failed to delete article: %w", err)
 	}
+	return requireArticle(result)
+}
+
+// requireArticle turns a change that matched no row into ErrArticleNotFound:
+// the article does not exist, is deleted, or belongs to another user.
+func requireArticle(result sql.Result) error {
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("failed to confirm article deletion: %w", err)
+		return fmt.Errorf("failed to confirm the article change: %w", err)
 	}
 	if rows == 0 {
 		return ErrArticleNotFound
@@ -601,7 +607,7 @@ func ArchiveArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 	if err != nil {
 		return fmt.Errorf("failed to archive article: %w", err)
 	}
-	return core.RequireAffected(result, "article not found")
+	return requireArticle(result)
 }
 
 // RefetchArticle re-fetches the article content from its original URL and updates the database.
@@ -614,7 +620,7 @@ func RefetchArticle(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 		WHERE a.id = $1 AND `+acl.WritableSQL("e", 2)+` AND e.deleted_at IS NULL`,
 		articleID, ownerID).Scan(&originalURL)
 	if err == sql.ErrNoRows {
-		return core.NewUserError("article not found")
+		return ErrArticleNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("failed to find original URL: %w", err)
@@ -658,5 +664,5 @@ func UpdateUserNote(ctx context.Context, db *sql.DB, ownerID, articleID uuid.UUI
 	if err != nil {
 		return fmt.Errorf("failed to update user note: %w", err)
 	}
-	return core.RequireAffected(result, "article not found")
+	return requireArticle(result)
 }

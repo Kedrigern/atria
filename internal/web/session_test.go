@@ -329,14 +329,13 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 	t.Run("article archive, delete, refetch and note", func(t *testing.T) {
 		require.Equal(t, http.StatusOK, getWithCookie(r, "/read/"+articleID.String(), nil).Code,
 			"another user can read the article visible to all users")
-		// The handlers answer 404 or 500 today; the rule is that the request
-		// fails and the article does not change.
+		// The article of another user answers 404, as if it did not exist.
 		for _, action := range []string{"/archive", "/delete", "/refetch"} {
-			assert.GreaterOrEqual(t, postForm(r, articleURL+action, attacker, url.Values{}).Code, http.StatusBadRequest,
+			assert.Equal(t, http.StatusNotFound, postForm(r, articleURL+action, attacker, url.Values{}).Code,
 				"another user cannot call %s on the article", action)
 		}
 		w := postForm(r, articleURL+"/note", attacker, url.Values{"user_note": {"Přepsáno útočníkem"}})
-		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot change the note on the article")
+		assert.Equal(t, http.StatusNotFound, w.Code, "another user cannot change the note on the article")
 
 		title, userNote, archived, deleted := articleState()
 		assert.Equal(t, "Jak se mele mouka", title, "the title of the owner stays")

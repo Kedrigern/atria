@@ -128,11 +128,7 @@ func (s *Server) handleArticleDelete(c *gin.Context) {
 	}
 
 	if err := articles.DeleteArticle(c.Request.Context(), s.db, user.ID, id); err != nil {
-		if errors.Is(err, articles.ErrArticleNotFound) {
-			s.renderError(c, http.StatusNotFound, "Article not found")
-			return
-		}
-		s.respondError(c, http.StatusInternalServerError, "Failed to delete article", err)
+		s.respondArticleError(c, "Failed to delete article", err)
 		return
 	}
 
@@ -158,7 +154,7 @@ func (s *Server) handleArticleArchive(c *gin.Context) {
 
 	err = articles.ArchiveArticle(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to archive article", err)
+		s.respondArticleError(c, "Failed to archive article", err)
 		return
 	}
 
@@ -250,7 +246,7 @@ func (s *Server) handleArticleRefetch(c *gin.Context) {
 
 	err = articles.RefetchArticle(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Refetch failed", err)
+		s.respondArticleError(c, "Refetch failed", err)
 		return
 	}
 
@@ -274,7 +270,7 @@ func (s *Server) handleArticleNoteUpdate(c *gin.Context) {
 	newNote := c.PostForm("user_note")
 
 	if err := articles.UpdateUserNote(c.Request.Context(), s.db, user.ID, articleID, newNote); err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to update note", err)
+		s.respondArticleError(c, "Failed to update note", err)
 		return
 	}
 
@@ -361,4 +357,14 @@ func (s *Server) handleArticleExportEPUB(c *gin.Context) {
 	}
 
 	c.FileAttachment(tempPath, article.Slug+".epub")
+}
+
+// respondArticleError answers 404 when the article does not exist, is deleted
+// or belongs to another user, and 500 for any other error.
+func (s *Server) respondArticleError(c *gin.Context, message string, err error) {
+	if errors.Is(err, articles.ErrArticleNotFound) {
+		s.renderError(c, http.StatusNotFound, "Article not found")
+		return
+	}
+	s.respondError(c, http.StatusInternalServerError, message, err)
 }
