@@ -1,6 +1,14 @@
 # Permissions
 
-Status: in progress. Built: the principal (PR 1 of the plan), API tokens and `atria token` (PR 2), the `/api/v1/` group with `GET /api/v1/me` (PR 3), token management on `/profile` with the expiry notice (PR 4), the admin view of all tokens on `/settings/tokens`. The API itself is described in [api.md](api.md).
+Status: in progress. The built parts of the plan (section 11) are:
+
+* PR 1: the principal.
+* PR 2: API tokens and `atria token`.
+* PR 3: the `/api/v1/` group with `GET /api/v1/me`.
+* PR 4: token management on `/profile` with the expiry notice, and the admin view of all tokens on `/settings/tokens`.
+* Phase 2: the package `internal/acl` with the articles. The other services are not moved yet.
+
+The API itself is described in [api.md](api.md).
 
 This document describes how Atria decides who can do what. It covers the current model, the API tokens for agents and scripts, and the later move of the access rules to one place. MCP and OAuth are a later phase. The design keeps them possible, but this document does not specify them.
 
