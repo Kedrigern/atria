@@ -1,6 +1,14 @@
 # Permissions
 
-Status: in progress. Built: the principal (PR 1 of the plan), API tokens and `atria token` (PR 2), the `/api/v1/` group with `GET /api/v1/me` (PR 3), token management on `/profile` with the expiry notice (PR 4), the admin view of all tokens on `/settings/tokens`. The API itself is described in [api.md](api.md).
+Status: in progress. The built parts of the plan (section 11) are:
+
+* PR 1: the principal.
+* PR 2: API tokens and `atria token`.
+* PR 3: the `/api/v1/` group with `GET /api/v1/me`.
+* PR 4: token management on `/profile` with the expiry notice, and the admin view of all tokens on `/settings/tokens`.
+* Phase 2: the package `internal/acl` with the articles. The other services are not moved yet.
+
+The API itself is described in [api.md](api.md).
 
 This document describes how Atria decides who can do what. It covers the current model, the API tokens for agents and scripts, and the later move of the access rules to one place. MCP and OAuth are a later phase. The design keeps them possible, but this document does not specify them.
 
@@ -263,6 +271,16 @@ The new package `internal/acl` holds two kinds of functions:
 
 * `acl.ReadableSQL(alias, userParam)` and `acl.WritableSQL(alias, userParam)` return the `WHERE` condition for list queries. The condition stays in SQL, so that PostgreSQL can use the indexes.
 * `acl.CanRead(ctx, db, userID, entityID)` and `acl.CanWrite(...)` answer for one entity.
+
+Two more conditions keep today's queries without a change of behavior:
+
+* `acl.OwnedSQL` selects the entities of the user, for example the inbox or the full view for the owner. Grants from section 9.1 do not change it.
+* `acl.SharedSQL` selects the entities of other users that the user can read, for the read-only view.
+* `acl.PublicSQL` selects the entities that anyone with the link can read.
+
+Each function returns a condition in parentheses. Thus a later rule can add an `OR` without a change in the callers.
+
+A function comes into the package with the first service that uses it. The first PR moves the articles and adds `OwnedSQL`, `WritableSQL`, `SharedSQL` and `PublicSQL`.
 
 The services move to these functions one by one, one PR per service. A guard test reads the Go source. If a file outside `internal/acl` contains `owner_id =` or `visibility IN` in SQL, the test fails. It works like the test `TestTemplatesHaveNoInlineJavaScript`. The guard test starts with a list of the files not yet moved. Each PR removes its file from the list.
 

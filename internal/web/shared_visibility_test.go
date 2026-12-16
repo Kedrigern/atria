@@ -92,3 +92,33 @@ func TestArticleVisibleToAllUsersOpensReadOnlyForOthers(t *testing.T) {
 	assert.NotContains(t, main, "Poslat tátovi", "the owner's own note on the article stays private")
 	assert.NotContains(t, main, "/api/articles/", "another user cannot archive or delete the article")
 }
+
+// Jana makes an article public and sends the link to a friend without an
+// account. The friend reads it; an article visible only to the users of this
+// Atria stays hidden from the same link (docs/architecture/permissions.md,
+// section 3).
+func TestPublicArticleLinkOpensOnlyForPublicArticles(t *testing.T) {
+	db, jana := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	r := newTestRouter(t, NewServer(db))
+
+	insertArticle := func(visibility, title, slug, text string) string {
+		id := core.NewUUID()
+		_, err := db.ExecContext(ctx, `INSERT INTO entities (id, owner_id, type, visibility, title, slug) VALUES ($1, $2, 'article', $3, $4, $5)`,
+			id, jana.ID, visibility, title, slug)
+		require.NoError(t, err)
+		_, err = db.ExecContext(ctx, `INSERT INTO articles (id, original_url, domain, html_content, text_content)
+			VALUES ($1, 'https://example.com/'||$2, 'example.com', '<p>'||$3||'</p>', $3)`, id, slug, text)
+		require.NoError(t, err)
+		return id.String()
+	}
+	public := insertArticle("public", "Vodní kola na Otavě", "vodni-kola-na-otave", "Kolo se točí proti proudu.")
+	usersOnly := insertArticle("users", "Mlynářské cechy", "mlynarske-cechy", "Cech měl vlastní pečeť.")
+
+	page := getWithCookie(r, "/public/articles/"+public, nil)
+	require.Equal(t, http.StatusOK, page.Code, "anyone with the link reads a public article")
+	assert.Contains(t, page.Body.String(), "Kolo se točí proti proudu.")
+
+	assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/public/articles/"+usersOnly, nil).Code,
+		"an article visible only to users does not open through the public link")
+}
