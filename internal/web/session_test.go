@@ -337,6 +337,12 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 		w := postForm(r, articleURL+"/note", attacker, url.Values{"user_note": {"Přepsáno útočníkem"}})
 		assert.Equal(t, http.StatusNotFound, w.Code, "another user cannot change the note on the article")
 
+		missing := "/api/articles/" + core.NewUUID().String()
+		for _, action := range []string{"/archive", "/delete", "/refetch", "/note"} {
+			assert.Equal(t, http.StatusNotFound, postForm(r, missing+action, attacker, url.Values{"user_note": {"x"}}).Code,
+				"%s on an article that does not exist answers 404", action)
+		}
+
 		title, userNote, archived, deleted := articleState()
 		assert.Equal(t, "Jak se mele mouka", title, "the title of the owner stays")
 		assert.Equal(t, "Poslat tátovi.", userNote, "the note of the owner stays")
