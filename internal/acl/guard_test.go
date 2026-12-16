@@ -33,8 +33,11 @@ var notMovedYet = map[string]bool{
 }
 
 // accessRule matches an access check written by hand in SQL: a comparison of
-// owner_id with a query parameter, or a list of visibility values.
-var accessRule = regexp.MustCompile(`(?i)owner_id\s*(=|<>|!=)\s*\$\d|visibility\s+IN\s*\(`)
+// owner_id with a query parameter (in either order), or a comparison of
+// visibility with a value or a list in a condition. A join such as
+// owner_id = u.id and an assignment such as SET visibility = $1 are not access
+// checks.
+var accessRule = regexp.MustCompile(`(?i)owner_id\s*(=|<>|!=)\s*(ANY\s*\(\s*)?\$\d|\$\d+\s*(=|<>|!=)\s*\w*\.?owner_id|owner_id\s+(NOT\s+)?IN\s*\(|(WHERE|AND|OR|\()\s*(\w+\.)?visibility\s*(=|<>|!=|NOT\s+IN|IN)\s*[\$'(]`)
 
 // A change of the access model must touch only package acl. A file outside it
 // that compares owner_id with the user or lists visibility values would keep

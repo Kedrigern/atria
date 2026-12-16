@@ -16,7 +16,8 @@ package acl
 import "fmt"
 
 // visibleToOthers lists the visibility values that let other users read an
-// entity. The values match core.VisibilityUsers and core.VisibilityPublic.
+// entity. The values match core.VisibilityUsers and core.VisibilityPublic,
+// and PublicSQL uses core.VisibilityPublic.
 const visibleToOthers = "'users', 'public'"
 
 // column returns the column name with the table alias, or without it when
@@ -28,11 +29,15 @@ func column(alias, name string) string {
 	return alias + "." + name
 }
 
+// Each function returns a condition in parentheses, so that a caller can join
+// it with AND or OR, and a later rule (for example grants to one person) can
+// add an OR without a change in the callers.
+
 // OwnedSQL returns the condition for the entities that the user owns, for
 // example the inbox of the user or the full view of an entity for its owner.
 // userParam is the number of the query parameter with the user ID.
 func OwnedSQL(alias string, userParam int) string {
-	return fmt.Sprintf("%s = $%d", column(alias, "owner_id"), userParam)
+	return fmt.Sprintf("(%s = $%d)", column(alias, "owner_id"), userParam)
 }
 
 // WritableSQL returns the condition for the entities that the user can
@@ -46,4 +51,10 @@ func WritableSQL(alias string, userParam int) string {
 func SharedSQL(alias string, userParam int) string {
 	return fmt.Sprintf("(%s <> $%d AND %s IN (%s))",
 		column(alias, "owner_id"), userParam, column(alias, "visibility"), visibleToOthers)
+}
+
+// PublicSQL returns the condition for the entities that anyone with the link
+// can read through /public/....
+func PublicSQL(alias string) string {
+	return fmt.Sprintf("(%s = 'public')", column(alias, "visibility"))
 }

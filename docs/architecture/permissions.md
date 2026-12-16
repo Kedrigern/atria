@@ -268,8 +268,11 @@ Two more conditions keep today's queries without a change of behavior:
 
 * `acl.OwnedSQL` selects the entities of the user, for example the inbox or the full view for the owner. Grants from section 9.1 do not change it.
 * `acl.SharedSQL` selects the entities of other users that the user can read, for the read-only view.
+* `acl.PublicSQL` selects the entities that anyone with the link can read.
 
-A function comes into the package with the first service that uses it. The first PR moves the articles and adds `OwnedSQL`, `WritableSQL` and `SharedSQL`.
+Each function returns a condition in parentheses. Thus a later rule can add an `OR` without a change in the callers.
+
+A function comes into the package with the first service that uses it. The first PR moves the articles and adds `OwnedSQL`, `WritableSQL`, `SharedSQL` and `PublicSQL`.
 
 The services move to these functions one by one, one PR per service. A guard test reads the Go source. If a file outside `internal/acl` contains `owner_id =` or `visibility IN` in SQL, the test fails. It works like the test `TestTemplatesHaveNoInlineJavaScript`. The guard test starts with a list of the files not yet moved. Each PR removes its file from the list.
 

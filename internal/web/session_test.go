@@ -327,6 +327,8 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 	}
 
 	t.Run("article archive, delete, refetch and note", func(t *testing.T) {
+		require.Equal(t, http.StatusOK, getWithCookie(r, "/read/"+articleID.String(), nil).Code,
+			"another user can read the article visible to all users")
 		// The handlers answer 404 or 500 today; the rule is that the request
 		// fails and the article does not change.
 		for _, action := range []string{"/archive", "/delete", "/refetch"} {
