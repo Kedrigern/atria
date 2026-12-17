@@ -6,7 +6,7 @@ Status: in progress. The built parts of the plan (section 11) are:
 * PR 2: API tokens and `atria token`.
 * PR 3: the `/api/v1/` group with `GET /api/v1/me`.
 * PR 4: token management on `/profile` with the expiry notice, and the admin view of all tokens on `/settings/tokens`.
-* Phase 2: the package `internal/acl` with the articles, the notes, the search, the attachments, the tags, the general entity functions in `internal/core` and the links. The other services are not moved yet.
+* Phase 2: the package `internal/acl` with the articles, the notes, the search, the attachments, the tags, the general entity functions in `internal/core`, the links, the collections, the manuscripts and the tables. The e-books and RSS are not moved yet.
 
 The API itself is described in [api.md](api.md).
 

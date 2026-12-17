@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 
 	"github.com/gofrs/uuid/v5"
@@ -53,7 +54,7 @@ func createTx(ctx context.Context, tx *sql.Tx, ownerID uuid.UUID, title, sqlName
 	var taken bool
 	err := tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM spreadsheets s JOIN entities e ON e.id = s.id
-		               WHERE e.owner_id = $1 AND s.sql_name = $2 AND e.deleted_at IS NULL)`,
+		               WHERE `+acl.OwnedSQL("e", 1)+` AND s.sql_name = $2 AND e.deleted_at IS NULL)`,
 		ownerID, sqlName).Scan(&taken)
 	if err != nil {
 		return nil, err
@@ -114,7 +115,7 @@ func scanTable(scan func(...any) error) (*Table, error) {
 // Get loads a table's metadata (no rows).
 func Get(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID) (*Table, error) {
 	t, err := scanTable(db.QueryRowContext(ctx, tableSelect+`
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.deleted_at IS NULL`, id, ownerID).Scan)
+		WHERE e.id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.deleted_at IS NULL`, id, ownerID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.NewUserError("table not found")
 	}
@@ -124,7 +125,7 @@ func Get(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID) (*Table, error)
 // List returns the owner's tables, newest first.
 func List(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]Table, error) {
 	rows, err := db.QueryContext(ctx, tableSelect+`
-		WHERE e.owner_id = $1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, ownerID)
+		WHERE `+acl.OwnedSQL("e", 1)+` AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +181,7 @@ func Rows(ctx context.Context, db *sql.DB, ownerID, tableID uuid.UUID, offset, l
 	rows, err := db.QueryContext(ctx, `
 		SELECT r.id, r.position, r.data, r.version
 		FROM spreadsheet_rows r JOIN entities e ON e.id = r.spreadsheet_id
-		WHERE r.spreadsheet_id = $1 AND e.owner_id = $2 AND e.deleted_at IS NULL
+		WHERE r.spreadsheet_id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.deleted_at IS NULL
 		ORDER BY r.position, r.id
 		OFFSET $3 LIMIT $4`, tableID, ownerID, offset, limit)
 	if err != nil {
@@ -347,7 +348,7 @@ func DeleteRow(ctx context.Context, db *sql.DB, ownerID, tableID, rowID uuid.UUI
 	result, err := db.ExecContext(ctx, `
 		DELETE FROM spreadsheet_rows r USING entities e
 		WHERE r.id = $1 AND r.spreadsheet_id = $2 AND e.id = r.spreadsheet_id
-		  AND e.owner_id = $3 AND e.deleted_at IS NULL`, rowID, tableID, ownerID)
+		  AND `+acl.WritableSQL("e", 3)+` AND e.deleted_at IS NULL`, rowID, tableID, ownerID)
 	if err != nil {
 		return err
 	}
@@ -495,7 +496,7 @@ func convertible(v any) any {
 // serialises writers of one table (row limits, positions, schema).
 func lockTable(ctx context.Context, tx *sql.Tx, ownerID, tableID uuid.UUID) (*Table, error) {
 	t, err := scanTable(tx.QueryRowContext(ctx, tableSelect+`
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.deleted_at IS NULL
+		WHERE e.id = $1 AND `+acl.WritableSQL("e", 2)+` AND e.deleted_at IS NULL
 		FOR UPDATE OF s`, tableID, ownerID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.NewUserError("table not found")
@@ -522,7 +523,7 @@ func touchEntity(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
 // FindBySQLName returns the owner's active table with this SQL name.
 func FindBySQLName(ctx context.Context, db *sql.DB, ownerID uuid.UUID, sqlName string) (*Table, error) {
 	t, err := scanTable(db.QueryRowContext(ctx, tableSelect+`
-		WHERE e.owner_id = $1 AND s.sql_name = $2 AND e.deleted_at IS NULL`, ownerID, sqlName).Scan)
+		WHERE `+acl.OwnedSQL("e", 1)+` AND s.sql_name = $2 AND e.deleted_at IS NULL`, ownerID, sqlName).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.NewUserError("table not found")
 	}

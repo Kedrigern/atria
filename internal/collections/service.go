@@ -14,6 +14,7 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"github.com/lib/pq"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 )
 
@@ -122,7 +123,7 @@ func Create(ctx context.Context, db *sql.DB, ownerID uuid.UUID, title, descripti
 func checkTitleFree(ctx context.Context, db *sql.DB, ownerID, except uuid.UUID, title string) error {
 	var taken bool
 	err := db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM entities WHERE owner_id = $1 AND type = $2 AND title = $3
+		SELECT EXISTS (SELECT 1 FROM entities WHERE `+acl.OwnedSQL("", 1)+` AND type = $2 AND title = $3
 		               AND deleted_at IS NULL AND id <> $4)`,
 		ownerID, core.TypeCollection, title, except).Scan(&taken)
 	if err != nil {
@@ -155,7 +156,7 @@ func scanCollection(scan func(...any) error) (*Collection, error) {
 // Get loads a collection of the owner.
 func Get(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID) (*Collection, error) {
 	c, err := scanCollection(db.QueryRowContext(ctx, collectionSelect+`
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.deleted_at IS NULL`, id, ownerID).Scan)
+		WHERE e.id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.deleted_at IS NULL`, id, ownerID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.NewUserError("collection not found")
 	}
@@ -168,7 +169,7 @@ func Get(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID) (*Collection, e
 // List returns the owner's collections by title.
 func List(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]Collection, error) {
 	rows, err := db.QueryContext(ctx, collectionSelect+`
-		WHERE e.owner_id = $1 AND e.deleted_at IS NULL ORDER BY lower(e.title)`, ownerID)
+		WHERE `+acl.OwnedSQL("e", 1)+` AND e.deleted_at IS NULL ORDER BY lower(e.title)`, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)
 	}
@@ -211,7 +212,7 @@ func Update(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID, title, descr
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE entities SET title = $1, slug = $2, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3 AND owner_id = $4`, title, slug(title), id, ownerID); err != nil {
+		WHERE id = $3 AND `+acl.WritableSQL("", 4)+``, title, slug(title), id, ownerID); err != nil {
 		return fmt.Errorf("update collection entity: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE collections SET description = NULLIF($1, ''), sort_order = $2 WHERE id = $3`,
@@ -234,7 +235,7 @@ func Add(ctx context.Context, db *sql.DB, ownerID, collectionID, entityID uuid.U
 		return err
 	}
 	var itemType core.EntityType
-	err := db.QueryRowContext(ctx, `SELECT type FROM entities WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`,
+	err := db.QueryRowContext(ctx, `SELECT type FROM entities WHERE id = $1 AND `+acl.OwnedSQL("", 2)+` AND deleted_at IS NULL`,
 		entityID, ownerID).Scan(&itemType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.NewUserError("item not found")
@@ -366,7 +367,7 @@ func Memberships(ctx context.Context, db *sql.DB, ownerID uuid.UUID, entityIDs [
 			JOIN collections c ON c.id = ci.collection_id
 			JOIN entities ce ON ce.id = c.id
 			JOIN entities ie ON ie.id = ci.entity_id
-			WHERE ce.owner_id = $1 AND ce.deleted_at IS NULL AND ie.deleted_at IS NULL
+			WHERE `+acl.OwnedSQL("ce", 1)+` AND ce.deleted_at IS NULL AND ie.deleted_at IS NULL
 		) x
 		WHERE x.entity_id = ANY($2::uuid[])
 		ORDER BY lower(x.title)`, ownerID, pq.Array(ids))
