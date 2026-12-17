@@ -122,3 +122,26 @@ func TestPublicArticleLinkOpensOnlyForPublicArticles(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/public/articles/"+usersOnly, nil).Code,
 		"an article visible only to users does not open through the public link")
 }
+
+// Jana makes a note public and sends the link to a friend without an account.
+// The friend reads it; a note visible only to the users of this Atria stays
+// hidden from the same link (docs/architecture/permissions.md, section 3).
+func TestPublicNoteLinkOpensOnlyForPublicNotes(t *testing.T) {
+	db, jana := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	r := newTestRouter(t, NewServer(db))
+
+	public, err := notes.CreateNote(ctx, db, jana.ID, "Vodní kola na Otavě", "/mlýny", "Kolo se točí proti proudu.")
+	require.NoError(t, err)
+	require.NoError(t, core.UpdateVisibility(ctx, db, jana.ID, public.ID, core.VisibilityPublic))
+	usersOnly, err := notes.CreateNote(ctx, db, jana.ID, "Mlynářské cechy", "/mlýny", "Cech měl vlastní pečeť.")
+	require.NoError(t, err)
+	require.NoError(t, core.UpdateVisibility(ctx, db, jana.ID, usersOnly.ID, core.VisibilityUsers))
+
+	page := getWithCookie(r, "/public/notes/"+public.ID.String(), nil)
+	require.Equal(t, http.StatusOK, page.Code, "anyone with the link reads a public note")
+	assert.Contains(t, page.Body.String(), "Kolo se točí proti proudu.")
+
+	assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/public/notes/"+usersOnly.ID.String(), nil).Code,
+		"a note visible only to users does not open through the public link")
+}
