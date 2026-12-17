@@ -17,7 +17,6 @@ var notMovedYet = map[string]bool{
 	"internal/core/entity.go":         true,
 	"internal/core/folders.go":        true,
 	"internal/core/resolver.go":       true,
-	"internal/core/tags.go":           true,
 	"internal/ebooks/replace.go":      true,
 	"internal/ebooks/service.go":      true,
 	"internal/links/service.go":       true,
