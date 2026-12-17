@@ -52,7 +52,9 @@ func TestDeleteAttachmentDoesNotDropALinkAddedAtTheSameTime(t *testing.T) {
 	for !finished {
 		var waiting bool
 		require.NoError(t, db.QueryRowContext(waitCtx,
-			`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting))
+			`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			  WHERE datname = current_database() AND pid <> pg_backend_pid()
+			    AND wait_event_type = 'Lock' AND query ILIKE '%attachments%')`).Scan(&waiting))
 		if waiting {
 			break
 		}
