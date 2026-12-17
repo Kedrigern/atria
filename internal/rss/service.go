@@ -427,16 +427,28 @@ func GetFeedDetail(ctx context.Context, db *sql.DB, ownerID, feedID uuid.UUID, i
 	return &fd, nil
 }
 
-// MarkFeedAsRead marks all unread items in the given feed as read.
+// MarkFeedAsRead marks all unread items in the given feed as read. A feed
+// that is missing or owned by another user gives core.ErrNotFound, also when
+// it has no unread items.
 func MarkFeedAsRead(ctx context.Context, db *sql.DB, ownerID, feedID uuid.UUID) error {
 	query := `
-		UPDATE rss_items
-		SET read_at = NOW()
-		WHERE feed_id = $1 AND read_at IS NULL
-		  AND feed_id IN (SELECT id FROM entities WHERE ` + acl.OwnedSQL("", 2) + `)
+		WITH feed AS (
+			SELECT id FROM entities WHERE id = $1 AND ` + acl.OwnedSQL("", 2) + `
+		), marked AS (
+			UPDATE rss_items
+			SET read_at = NOW()
+			WHERE feed_id IN (SELECT id FROM feed) AND read_at IS NULL
+		)
+		SELECT EXISTS (SELECT 1 FROM feed)
 	`
-	_, err := db.ExecContext(ctx, query, feedID, ownerID)
-	return err
+	var found bool
+	if err := db.QueryRowContext(ctx, query, feedID, ownerID).Scan(&found); err != nil {
+		return fmt.Errorf("failed to mark feed as read: %w", err)
+	}
+	if !found {
+		return core.NewNotFoundError("feed not found")
+	}
+	return nil
 }
 
 // ItemSummary identifies an RSS item for lookups.

@@ -68,7 +68,7 @@ func TestAnotherUserCannotReadFetchOrMarkAFeed(t *testing.T) {
 	assert.EqualError(t, err, "rss item not found", "another user cannot save an item as an article")
 	assert.ErrorIs(t, rss.MarkAsRead(ctx, db, martin.ID, items[0].ID), core.ErrNotFound, "another user cannot mark an item")
 	require.NoError(t, rss.MarkBatchAsRead(ctx, db, martin.ID, []uuid.UUID{items[1].ID}))
-	require.NoError(t, rss.MarkFeedAsRead(ctx, db, martin.ID, feed.ID))
+	assert.ErrorIs(t, rss.MarkFeedAsRead(ctx, db, martin.ID, feed.ID), core.ErrNotFound, "another user cannot mark the feed")
 
 	left, err := rss.CountItemsToRead(ctx, db, jana.ID)
 	require.NoError(t, err)
@@ -76,4 +76,9 @@ func TestAnotherUserCannotReadFetchOrMarkAFeed(t *testing.T) {
 	tagged, err := rss.ListItemsToReadByTag(ctx, db, jana.ID, "remesla", 100, 0)
 	require.NoError(t, err)
 	assert.Len(t, tagged, 3, "the owner sees the items by the tag")
+
+	require.NoError(t, rss.MarkFeedAsRead(ctx, db, jana.ID, feed.ID))
+	left, err = rss.CountItemsToRead(ctx, db, jana.ID)
+	require.NoError(t, err)
+	assert.Zero(t, left, "the owner marks the whole feed as read")
 }

@@ -334,7 +334,7 @@ func (s *Server) handleRSSFeedArchiveAll(c *gin.Context) {
 	}
 
 	if err := rss.MarkFeedAsRead(c.Request.Context(), s.db, user.ID, feedID); err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to mark feed as read", err)
+		s.respondNotFoundOr(c, "Feed not found", http.StatusInternalServerError, "Failed to mark feed as read", err)
 		return
 	}
 
@@ -361,9 +361,7 @@ func (s *Server) handleRSSFeedFetch(c *gin.Context) {
 	}
 
 	// Verify that the requesting user is the feed owner
-	ownerID, err := core.VerifyOwner(c.Request.Context(), s.db, feedID)
-	if err != nil || ownerID != user.ID {
-		s.renderError(c, http.StatusForbidden, "Forbidden")
+	if !s.requireOwnedEntity(c, user, feedID) {
 		return
 	}
 

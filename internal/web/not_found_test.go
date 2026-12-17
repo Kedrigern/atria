@@ -92,7 +92,10 @@ func TestRecordsOfAnotherUserAnswerNotFound(t *testing.T) {
 		item := "/api/rss/" + items[0].ID.String()
 		assert.Equal(t, http.StatusNotFound, postForm(r, item+"/update", martin, url.Values{}).Code, "another user cannot save the item")
 		assert.Equal(t, http.StatusNotFound, postForm(r, item+"/archive", martin, url.Values{}).Code, "another user cannot archive the item")
-		assert.Equal(t, http.StatusNotFound, postForm(r, "/api/rss/"+feed.ID.String()+"/delete", martin, url.Values{}).Code,
+		feedAPI := "/api/rss/" + feed.ID.String()
+		assert.Equal(t, http.StatusNotFound, postForm(r, feedAPI+"/archive-all", martin, url.Values{}).Code, "another user cannot mark the feed as read")
+		assert.Equal(t, http.StatusNotFound, postForm(r, feedAPI+"/fetch", martin, url.Values{}).Code, "another user cannot fetch the feed")
+		assert.Equal(t, http.StatusNotFound, postForm(r, feedAPI+"/delete", martin, url.Values{}).Code,
 			"another user cannot move the feed to the trash")
 		left, err := rss.CountItemsToRead(ctx, db, jana.ID)
 		require.NoError(t, err)
