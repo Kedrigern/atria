@@ -66,7 +66,8 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 
 		out, in, err := links.GetEntityLinks(ctx, db, owner.ID, note.ID)
 		require.NoError(t, err)
-		assert.Len(t, out, 1, "the link to the foreign note must not reveal its title")
+		require.Len(t, out, 1, "the link to the foreign note must not reveal its title")
+		assert.Equal(t, target.ID, out[0].ID, "the link to the owner's own note stays")
 		assert.Empty(t, in, "the foreign user's link must not reveal their note title")
 
 		atts, err := attachments.GetEntityAttachments(ctx, db, owner.ID, note.ID)
