@@ -143,4 +143,7 @@ func TestDeleteRouteTrashesOnlyItsOwnType(t *testing.T) {
 
 	w = postForm(r, "/api/notes/"+note.ID.String()+"/delete", jana, url.Values{})
 	assert.Equal(t, http.StatusSeeOther, w.Code, "the note route still trashes a note")
+	var deleted bool
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT deleted_at IS NOT NULL FROM entities WHERE id = $1`, note.ID).Scan(&deleted))
+	assert.True(t, deleted, "the note is in the trash")
 }
