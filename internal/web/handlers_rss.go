@@ -117,7 +117,7 @@ func (s *Server) handleRSSFeedUpdate(c *gin.Context) {
 
 	_, err = rss.SaveItemAsArticle(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to save", err)
+		s.respondNotFoundOr(c, "RSS item not found", http.StatusInternalServerError, "Failed to save", err)
 		return
 	}
 
@@ -185,7 +185,7 @@ func (s *Server) handleRSSItemArchive(c *gin.Context) {
 
 	err = rss.MarkAsRead(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to archive RSS item", err)
+		s.respondNotFoundOr(c, "RSS item not found", http.StatusInternalServerError, "Failed to archive RSS item", err)
 		return
 	}
 
@@ -224,7 +224,7 @@ func (s *Server) handleRSSFeedDetail(c *gin.Context) {
 
 	detail, err := rss.GetFeedDetail(c.Request.Context(), s.db, user.ID, feedID, includeRead, limit, offset)
 	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to load feed", err)
+		s.respondNotFoundOr(c, "Feed not found", http.StatusInternalServerError, "Failed to load feed", err)
 		return
 	}
 
@@ -334,7 +334,7 @@ func (s *Server) handleRSSFeedArchiveAll(c *gin.Context) {
 	}
 
 	if err := rss.MarkFeedAsRead(c.Request.Context(), s.db, user.ID, feedID); err != nil {
-		s.respondError(c, http.StatusInternalServerError, "Failed to mark feed as read", err)
+		s.respondNotFoundOr(c, "Feed not found", http.StatusInternalServerError, "Failed to mark feed as read", err)
 		return
 	}
 
@@ -361,9 +361,7 @@ func (s *Server) handleRSSFeedFetch(c *gin.Context) {
 	}
 
 	// Verify that the requesting user is the feed owner
-	ownerID, err := core.VerifyOwner(c.Request.Context(), s.db, feedID)
-	if err != nil || ownerID != user.ID {
-		s.renderError(c, http.StatusForbidden, "Forbidden")
+	if !s.requireOwnedEntity(c, user, feedID) {
 		return
 	}
 
@@ -395,7 +393,7 @@ func (s *Server) handleRSSFeedDelete(c *gin.Context) {
 	}
 
 	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, id); err != nil {
-		s.renderError(c, http.StatusInternalServerError, "Could not move the feed to the trash")
+		s.respondNotFoundOr(c, "Feed not found", http.StatusInternalServerError, "Could not move the feed to the trash", err)
 		return
 	}
 

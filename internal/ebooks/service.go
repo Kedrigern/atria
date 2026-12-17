@@ -102,7 +102,7 @@ func GetDownload(ctx context.Context, db *sql.DB, ownerID, ebookID uuid.UUID) (*
 		WHERE e.id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.type = $3 AND e.deleted_at IS NULL
 	`, ebookID, ownerID, core.TypeEbook).Scan(&download.Filename, &download.DiskPath)
 	if err == sql.ErrNoRows {
-		return nil, core.NewUserError("e-book not found")
+		return nil, core.NewNotFoundError("e-book not found")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get e-book download: %w", err)
@@ -287,7 +287,7 @@ func GetDetail(ctx context.Context, db *sql.DB, ownerID, ebookID uuid.UUID) (*De
 		&detail.ID, &detail.Title, &detail.Description, &detail.Author, &detail.Language, &detail.Filename, &detail.CoverDiskPath, &detail.GeneratedAt,
 	)
 	if err == sql.ErrNoRows {
-		return nil, core.NewUserError("e-book not found")
+		return nil, core.NewNotFoundError("e-book not found")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get e-book: %w", err)
@@ -332,7 +332,7 @@ func Delete(ctx context.Context, db *sql.DB, ownerID, ebookID uuid.UUID) error {
 		return fmt.Errorf("confirm e-book deletion: %w", err)
 	}
 	if rows == 0 {
-		return core.NewUserError("e-book not found")
+		return core.NewNotFoundError("e-book not found")
 	}
 	return nil
 }
@@ -443,7 +443,7 @@ func verifyAttachmentOwner(ctx context.Context, tx *sql.Tx, ownerID, attachmentI
 		return err
 	}
 	if !exists {
-		return core.NewUserError("attachment not found")
+		return core.NewNotFoundError("attachment not found")
 	}
 	return nil
 }

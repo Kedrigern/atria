@@ -29,7 +29,7 @@ func (s *Server) handleUpdateVisibility(c *gin.Context) {
 	}
 
 	if err := core.UpdateVisibility(c.Request.Context(), s.db, user.ID, entityID, newVisibility); err != nil {
-		s.renderError(c, http.StatusInternalServerError, "Failed to update visibility")
+		s.respondNotFoundOr(c, "Not found", http.StatusInternalServerError, "Failed to update visibility", err)
 		return
 	}
 

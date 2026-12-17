@@ -4,6 +4,7 @@ import (
 	"atria/internal/collections"
 	"atria/internal/core"
 	"atria/internal/ebooks"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -246,7 +247,7 @@ func (s *Server) handleEbookDetail(c *gin.Context) {
 	}
 	book, err := ebooks.GetDetail(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.renderError(c, http.StatusNotFound, "E-book not found")
+		s.respondNotFoundOr(c, "E-book not found", http.StatusInternalServerError, "Failed to load e-book", err)
 		return
 	}
 	s.render(c, "ebook_detail.html", gin.H{"Ebook": book, "CollectionSection": s.collectionSection(c, user, book.ID)})
@@ -264,7 +265,7 @@ func (s *Server) handleEbookEdit(c *gin.Context) {
 	}
 	book, err := ebooks.GetDetail(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.renderError(c, http.StatusNotFound, "E-book not found")
+		s.respondNotFoundOr(c, "E-book not found", http.StatusInternalServerError, "Failed to load e-book", err)
 		return
 	}
 	s.render(c, "ebook_edit.html", gin.H{"Ebook": book})
@@ -282,7 +283,7 @@ func (s *Server) handleEbookUpdate(c *gin.Context) {
 	}
 	err = ebooks.UpdateMetadata(c.Request.Context(), s.db, user.ID, id, c.PostForm("title"), c.PostForm("description"), c.PostForm("author"), c.PostForm("language"))
 	if err != nil {
-		s.respondError(c, http.StatusBadRequest, "Failed to update e-book", err)
+		s.respondNotFoundOr(c, "E-book not found", http.StatusBadRequest, "Failed to update e-book", err)
 		return
 	}
 	s.setFlash(c, "success", "E-book saved. The EPUB file has the new details too.")
@@ -302,7 +303,7 @@ func (s *Server) handleEbookDownload(c *gin.Context) {
 	}
 	download, err := ebooks.GetDownload(c.Request.Context(), s.db, user.ID, id)
 	if err != nil {
-		s.renderError(c, http.StatusNotFound, "E-book not found")
+		s.respondNotFoundOr(c, "E-book not found", http.StatusInternalServerError, "Failed to load e-book", err)
 		return
 	}
 
@@ -330,7 +331,7 @@ func (s *Server) handleEbookDelete(c *gin.Context) {
 		return
 	}
 	if err := ebooks.Delete(c.Request.Context(), s.db, user.ID, id); err != nil {
-		s.renderError(c, http.StatusNotFound, "E-book not found")
+		s.respondNotFoundOr(c, "E-book not found", http.StatusInternalServerError, "Failed to delete e-book", err)
 		return
 	}
 
@@ -404,6 +405,10 @@ func (s *Server) handleEbookReplace(field string) gin.HandlerFunc {
 			err = ebooks.ReplaceCover(c.Request.Context(), s.db, user.ID, id, tempPath, file.Filename)
 		} else {
 			err = ebooks.ReplaceFile(c.Request.Context(), s.db, user.ID, id, tempPath, file.Filename)
+		}
+		if errors.Is(err, core.ErrNotFound) {
+			s.renderError(c, http.StatusNotFound, "E-book not found")
+			return
 		}
 		if err != nil {
 			s.flashError(c, "Could not replace the "+map[string]string{"cover": "cover", "epub": "EPUB file"}[field], err)
