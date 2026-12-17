@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"atria/internal/acl"
 	"atria/internal/attachments"
 	"atria/internal/core"
 
@@ -54,7 +55,7 @@ func loadForUpdate(ctx context.Context, tx *sql.Tx, ownerID, ebookID uuid.UUID) 
 		FROM entities e
 		JOIN ebooks eb ON eb.id = e.id
 		JOIN attachments a ON a.id = eb.epub_attachment_id
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.type = $3 AND e.deleted_at IS NULL
+		WHERE e.id = $1 AND `+acl.WritableSQL("e", 2)+` AND e.type = $3 AND e.deleted_at IS NULL
 		FOR UPDATE OF e, eb
 	`, ebookID, ownerID, core.TypeEbook).Scan(&s.metadata.Title, &description, &author, &language, &s.epubID, &diskPath, &s.epubFilename, &s.coverID)
 	if err == sql.ErrNoRows {

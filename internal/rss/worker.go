@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 	"atria/internal/netutil"
 
@@ -38,7 +39,7 @@ func FetchAllActiveFeeds(ctx context.Context, db *sql.DB) error {
 
 // FetchActiveFeedsForOwner fetches the due feeds belonging to one user.
 func FetchActiveFeedsForOwner(ctx context.Context, db *sql.DB, ownerID uuid.UUID) error {
-	return fetchDueFeeds(ctx, db, dueFeedsQuery+` AND e.owner_id = $1`, ownerID)
+	return fetchDueFeeds(ctx, db, dueFeedsQuery+` AND `+acl.OwnedSQL("e", 1), ownerID)
 }
 
 func fetchDueFeeds(ctx context.Context, db *sql.DB, query string, args ...any) error {

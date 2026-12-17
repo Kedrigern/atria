@@ -1,6 +1,7 @@
 package rss
 
 import (
+	"atria/internal/acl"
 	"atria/internal/articles"
 	"atria/internal/core"
 	"context"
@@ -122,7 +123,7 @@ func ListFeeds(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]core.FeedS
 	query := `
 		SELECT id, title, feed_url, site_url, last_fetch_at, last_fetch_status, NULLIF(last_fetch_error, '')
 		FROM rss_feeds_full_view
-		WHERE owner_id = $1
+		WHERE ` + acl.OwnedSQL("", 1) + `
 		ORDER BY created_at DESC
 		`
 	rows, err := db.QueryContext(ctx, query, ownerID)
@@ -148,7 +149,7 @@ func ListItemsToRead(ctx context.Context, db *sql.DB, ownerID uuid.UUID, limit, 
 	query := `
 		SELECT id, feed_id, source_name, title, link, description, content, published_at, created_at
 		FROM rss_to_read_view
-		WHERE owner_id = $1
+		WHERE ` + acl.OwnedSQL("", 1) + `
 		ORDER BY published_at DESC
 		LIMIT $2 OFFSET $3
 	`
@@ -176,7 +177,7 @@ func ListItemsToRead(ctx context.Context, db *sql.DB, ownerID uuid.UUID, limit, 
 // CountItemsToRead returns the number of unread RSS items of the owner.
 func CountItemsToRead(ctx context.Context, db *sql.DB, ownerID uuid.UUID) (int, error) {
 	var count int
-	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rss_to_read_view WHERE owner_id = $1`, ownerID).Scan(&count)
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rss_to_read_view WHERE `+acl.OwnedSQL("", 1), ownerID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count triage items: %w", err)
 	}
@@ -191,7 +192,7 @@ func SaveItemAsArticle(ctx context.Context, db *sql.DB, ownerID, itemID uuid.UUI
 		SELECT i.link, e.title
 		FROM rss_items i
 		JOIN entities e ON i.feed_id = e.id
-		WHERE i.id = $1 AND e.owner_id = $2
+		WHERE i.id = $1 AND ` + acl.OwnedSQL("e", 2) + `
 	`
 	err := db.QueryRowContext(ctx, queryGet, itemID, ownerID).Scan(&link, &feedTitle)
 	if err == sql.ErrNoRows {
@@ -225,11 +226,13 @@ func SaveItemAsArticle(ctx context.Context, db *sql.DB, ownerID, itemID uuid.UUI
 }
 
 // MarkAsRead updates the read_at timestamp for a specific item.
+// The read state is the owner's own triage, not content of the feed, so the
+// mark functions use OwnedSQL and not WritableSQL, also when grants come.
 func MarkAsRead(ctx context.Context, db *sql.DB, ownerID, itemID uuid.UUID) error {
 	query := `
 		UPDATE rss_items
 		SET read_at = COALESCE(read_at, NOW())
-		WHERE id = $1 AND feed_id IN (SELECT id FROM entities WHERE owner_id = $2)
+		WHERE id = $1 AND feed_id IN (SELECT id FROM entities WHERE ` + acl.OwnedSQL("", 2) + `)
 	`
 	result, err := db.ExecContext(ctx, query, itemID, ownerID)
 	if err != nil {
@@ -245,7 +248,7 @@ func ListFeedTags(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]core.Ta
 		FROM tags t
 		JOIN rel_entity_tags ret ON ret.tag_id = t.id
 		JOIN entities e ON e.id = ret.entity_id
-		WHERE e.owner_id = $1
+		WHERE ` + acl.OwnedSQL("e", 1) + `
 		  AND e.type = 'rss'
 		  AND e.deleted_at IS NULL
 		  AND t.is_system = false
@@ -273,12 +276,12 @@ func ListItemsToReadByTag(ctx context.Context, db *sql.DB, ownerID uuid.UUID, ta
 	query := `
 		SELECT id, feed_id, source_name, title, link, description, content, published_at, created_at
 		FROM rss_to_read_view
-		WHERE owner_id = $1
+		WHERE ` + acl.OwnedSQL("", 1) + `
 		  AND feed_id IN (
 		      SELECT e.id FROM entities e
 		      JOIN rel_entity_tags ret ON ret.entity_id = e.id
 		      JOIN tags t ON t.id = ret.tag_id
-		      WHERE e.owner_id = $1 AND t.name = $4
+		      WHERE ` + acl.OwnedSQL("e", 1) + ` AND t.name = $4
 		  )
 		ORDER BY published_at DESC
 		LIMIT $2 OFFSET $3
@@ -319,7 +322,7 @@ func MarkBatchAsRead(ctx context.Context, db *sql.DB, ownerID uuid.UUID, itemIDs
 		UPDATE rss_items
 		SET read_at = NOW()
 		WHERE id = $1 AND read_at IS NULL
-		  AND feed_id IN (SELECT id FROM entities WHERE owner_id = $2)
+		  AND feed_id IN (SELECT id FROM entities WHERE ` + acl.OwnedSQL("", 2) + `)
 	`
 	stmt, err := tx.PrepareContext(ctx, query)
 	if err != nil {
@@ -353,7 +356,7 @@ func GetFeedDetail(ctx context.Context, db *sql.DB, ownerID, feedID uuid.UUID, i
 	queryFeed := `
 		SELECT id, title, feed_url, site_url, last_fetch_at, last_fetch_status, NULLIF(last_fetch_error, '')
 		FROM rss_feeds_full_view
-		WHERE id = $1 AND owner_id = $2
+		WHERE id = $1 AND ` + acl.OwnedSQL("", 2) + `
 	`
 	err := db.QueryRowContext(ctx, queryFeed, feedID, ownerID).Scan(
 		&fd.ID, &fd.Title, &fd.FeedURL, &fd.SiteURL,
@@ -430,7 +433,7 @@ func MarkFeedAsRead(ctx context.Context, db *sql.DB, ownerID, feedID uuid.UUID) 
 		UPDATE rss_items
 		SET read_at = NOW()
 		WHERE feed_id = $1 AND read_at IS NULL
-		  AND feed_id IN (SELECT id FROM entities WHERE owner_id = $2)
+		  AND feed_id IN (SELECT id FROM entities WHERE ` + acl.OwnedSQL("", 2) + `)
 	`
 	_, err := db.ExecContext(ctx, query, feedID, ownerID)
 	return err
@@ -452,7 +455,7 @@ func FindItems(ctx context.Context, db *sql.DB, ownerID uuid.UUID, identifier st
 		SELECT ri.id, ri.feed_id, ri.title
 		FROM rss_items ri
 		JOIN entities e ON e.id = ri.feed_id
-		WHERE e.owner_id = $1 AND e.deleted_at IS NULL
+		WHERE `+acl.OwnedSQL("e", 1)+` AND e.deleted_at IS NULL
 		  AND (ri.id::text = $2 OR RIGHT(ri.id::text, 8) = $2)
 		LIMIT 10`, ownerID, identifier)
 	if err != nil {
