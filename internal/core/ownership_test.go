@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -56,6 +57,10 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, tags, 1)
 
+		tagged, err := core.GetTagEntities(ctx, db, owner.ID, "secret")
+		require.NoError(t, err)
+		assert.Len(t, tagged, 1, "the owner sees the note with the tag")
+
 		out, in, err := links.GetEntityLinks(ctx, db, owner.ID, note.ID)
 		require.NoError(t, err)
 		assert.Len(t, out, 1)
@@ -73,6 +78,15 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		tags, err := core.GetEntityTags(ctx, db, other.ID, note.ID)
 		require.NoError(t, err)
 		assert.Empty(t, tags)
+
+		all, err := core.ListTags(ctx, db, other.ID)
+		require.NoError(t, err)
+		assert.Empty(t, all, "the tag list of the other user does not show the owner's tag")
+		_, err = core.FindTagByName(ctx, db, other.ID, "secret")
+		assert.ErrorIs(t, err, sql.ErrNoRows, "the other user cannot find the owner's tag by name")
+		tagged, err := core.GetTagEntities(ctx, db, other.ID, "secret")
+		require.NoError(t, err)
+		assert.Empty(t, tagged, "the other user does not see the entities with the owner's tag")
 
 		out, in, err := links.GetEntityLinks(ctx, db, other.ID, note.ID)
 		require.NoError(t, err)

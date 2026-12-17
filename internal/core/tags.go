@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"atria/internal/acl"
+
 	"github.com/gofrs/uuid/v5"
 )
 
@@ -44,7 +46,7 @@ func CreateTag(ctx context.Context, db *sql.DB, ownerID uuid.UUID, name string, 
 // FindTagByName finds a tag for a specific user.
 func FindTagByName(ctx context.Context, db *sql.DB, ownerID uuid.UUID, name string) (*Tag, error) {
 	var t Tag
-	query := `SELECT id, owner_id, name, description, color, icon, is_system FROM tags WHERE owner_id = $1 AND name = $2`
+	query := `SELECT id, owner_id, name, description, color, icon, is_system FROM tags WHERE ` + acl.OwnedSQL("", 1) + ` AND name = $2`
 	err := db.QueryRowContext(ctx, query, ownerID, name).Scan(
 		&t.ID, &t.OwnerID, &t.Name, &t.Description, &t.Color, &t.Icon, &t.IsSystem,
 	)
@@ -60,7 +62,7 @@ func GetEntityTags(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID)
 		SELECT t.id, t.owner_id, t.name, t.description, t.color, t.icon, t.is_system
 		FROM tags t
 		JOIN rel_entity_tags rel ON t.id = rel.tag_id
-		WHERE rel.entity_id = $1 AND t.owner_id = $2
+		WHERE rel.entity_id = $1 AND ` + acl.OwnedSQL("t", 2) + `
 	`
 	rows, err := db.QueryContext(ctx, query, entityID, ownerID)
 	if err != nil {
@@ -117,7 +119,7 @@ func ListTags(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]Tag, error)
 		FROM tags t
 		LEFT JOIN rel_entity_tags rel ON rel.tag_id = t.id
 		LEFT JOIN entities e ON e.id = rel.entity_id AND e.owner_id = t.owner_id AND e.deleted_at IS NULL
-		WHERE t.owner_id = $1
+		WHERE ` + acl.OwnedSQL("t", 1) + `
 		GROUP BY t.id, t.owner_id, t.name, t.description, t.color, t.icon, t.is_system
 		ORDER BY t.is_system DESC, t.name ASC
 	`
@@ -147,7 +149,7 @@ func GetTagEntities(ctx context.Context, db *sql.DB, ownerID uuid.UUID, tagName 
 	query := `
 		SELECT entity_id, entity_title, entity_type
 		FROM entities_by_tag_view
-		WHERE owner_id = $1 AND tag_name = $2
+		WHERE ` + acl.OwnedSQL("", 1) + ` AND tag_name = $2
 		ORDER BY created_at DESC
 	`
 	rows, err := db.QueryContext(ctx, query, ownerID, tagName)
@@ -196,7 +198,7 @@ func MergeTags(ctx context.Context, db *sql.DB, ownerID uuid.UUID, from, into st
 	find := func(name string) (uuid.UUID, bool, error) {
 		var id uuid.UUID
 		var isSystem sql.NullBool
-		err := tx.QueryRowContext(ctx, `SELECT id, is_system FROM tags WHERE owner_id = $1 AND name = $2 FOR UPDATE`, ownerID, name).
+		err := tx.QueryRowContext(ctx, `SELECT id, is_system FROM tags WHERE `+acl.OwnedSQL("", 1)+` AND name = $2 FOR UPDATE`, ownerID, name).
 			Scan(&id, &isSystem)
 		if err == sql.ErrNoRows {
 			return id, false, NewUserError("tag #%s does not exist", name)
