@@ -38,6 +38,11 @@ func column(alias, name string) string {
 // and are for entities and attachments. A grant to one person (section 9.1 of
 // docs/architecture/permissions.md) will widen WritableSQL, ReadableSQL and
 // SharedSQL for entities. When it comes, decide how attachments follow it.
+//
+// Rule for changes: use WritableSQL to edit, rename or move to the trash. Use
+// OwnedSQL to change the visibility, and to resolve or create inside the own
+// namespace of the user (paths, names). Decide the permanent delete when the
+// grants come.
 
 // OwnedSQL returns the condition for the entities that the user owns, for
 // example the inbox of the user or the full view of an entity for its owner.

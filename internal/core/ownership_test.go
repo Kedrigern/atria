@@ -118,6 +118,15 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, found, 1, "the owner resolves the note by its title")
 
+		// A note visible to users can be read by the other user, but not
+		// resolved: the callers of FindEntities change what they resolve.
+		shared, err := notes.CreateNote(ctx, db, owner.ID, "Kniha mlýna", "/", "z")
+		require.NoError(t, err)
+		require.NoError(t, core.UpdateVisibility(ctx, db, owner.ID, shared.ID, core.VisibilityUsers))
+		found, err = core.FindEntities(ctx, db, other.ID, "", shared.ID.String(), false)
+		require.NoError(t, err)
+		assert.Empty(t, found, "the other user cannot resolve the owner's note even when it is visible to users")
+
 		ownNote, err := notes.CreateNote(ctx, db, owner.ID, "Mlýnské účty", "/rodina/mlýn", "x")
 		require.NoError(t, err)
 		otherNote, err := notes.CreateNote(ctx, db, other.ID, "Nákup osiva", "/rodina/mlýn", "y")

@@ -292,7 +292,7 @@ These phases are not part of this proposal. The design of phases 1 and 2 must no
 
 ### 9.1 Sharing with one person
 
-A new table `entity_grants` (entity, user, read or write) adds sharing with one user. A grant on a folder applies to the entities in it. Only `internal/acl` changes. An agent can then get its own user account, and the user shares one folder with it. This gives privacy per folder without tokens that are limited to a tag.
+A new table `entity_grants` (entity, user, read or write) adds sharing with one user. A grant on a folder applies to the entities in it. Mostly `internal/acl` changes. The exception is `requireOwnedEntity` in `internal/web/handlers_entity.go`: it checks the owner in Go before tags, links and attachments change, and the guard test does not see it. It must then call `acl` too. An agent can then get its own user account, and the user shares one folder with it. This gives privacy per folder without tokens that are limited to a tag.
 
 ### 9.2 MCP and OAuth
 
