@@ -41,6 +41,9 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 	// A cross-user link, as the old missing ownership check could create.
 	_, err = db.Exec(`INSERT INTO rel_entity_links (source_id, target_id, context) VALUES ($1, $2, 'x')`, foreign.ID, note.ID)
 	require.NoError(t, err)
+	// And the other way: a link from the owner's note to the foreign note.
+	_, err = db.Exec(`INSERT INTO rel_entity_links (source_id, target_id, context) VALUES ($1, $2, 'x')`, note.ID, foreign.ID)
+	require.NoError(t, err)
 
 	file := filepath.Join(t.TempDir(), "a.txt")
 	require.NoError(t, os.WriteFile(file, []byte("attachment"), 0o600))
@@ -63,7 +66,8 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 
 		out, in, err := links.GetEntityLinks(ctx, db, owner.ID, note.ID)
 		require.NoError(t, err)
-		assert.Len(t, out, 1)
+		require.Len(t, out, 1, "the link to the foreign note must not reveal its title")
+		assert.Equal(t, target.ID, out[0].ID, "the link to the owner's own note stays")
 		assert.Empty(t, in, "the foreign user's link must not reveal their note title")
 
 		atts, err := attachments.GetEntityAttachments(ctx, db, owner.ID, note.ID)

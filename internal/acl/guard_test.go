@@ -16,7 +16,6 @@ var notMovedYet = map[string]bool{
 	"internal/collections/service.go": true,
 	"internal/ebooks/replace.go":      true,
 	"internal/ebooks/service.go":      true,
-	"internal/links/service.go":       true,
 	"internal/manuscripts/service.go": true,
 	"internal/rss/service.go":         true,
 	"internal/rss/worker.go":          true,

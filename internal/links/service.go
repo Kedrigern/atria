@@ -1,6 +1,7 @@
 package links
 
 import (
+	"atria/internal/acl"
 	"atria/internal/core"
 	"context"
 	"database/sql"
@@ -39,7 +40,7 @@ func GetEntityLinks(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID
 		FROM rel_entity_links l
 		JOIN entities s ON s.id = l.source_id
 		JOIN entities e ON e.id = l.target_id
-		WHERE l.source_id = $1 AND s.owner_id = $2 AND e.owner_id = $2 AND e.deleted_at IS NULL`
+		WHERE l.source_id = $1 AND ` + acl.OwnedSQL("s", 2) + ` AND ` + acl.OwnedSQL("e", 2) + ` AND e.deleted_at IS NULL`
 	if outgoing, err = queryLinkedEntities(ctx, db, queryOut, entityID, ownerID); err != nil {
 		return nil, nil, fmt.Errorf("load outgoing links: %w", err)
 	}
@@ -49,7 +50,7 @@ func GetEntityLinks(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID
 		FROM rel_entity_links l
 		JOIN entities t ON t.id = l.target_id
 		JOIN entities e ON e.id = l.source_id
-		WHERE l.target_id = $1 AND t.owner_id = $2 AND e.owner_id = $2 AND e.deleted_at IS NULL`
+		WHERE l.target_id = $1 AND ` + acl.OwnedSQL("t", 2) + ` AND ` + acl.OwnedSQL("e", 2) + ` AND e.deleted_at IS NULL`
 	if incoming, err = queryLinkedEntities(ctx, db, queryIn, entityID, ownerID); err != nil {
 		return nil, nil, fmt.Errorf("load incoming links: %w", err)
 	}
