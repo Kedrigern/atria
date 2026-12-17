@@ -6,7 +6,7 @@ Status: in progress. The built parts of the plan (section 11) are:
 * PR 2: API tokens and `atria token`.
 * PR 3: the `/api/v1/` group with `GET /api/v1/me`.
 * PR 4: token management on `/profile` with the expiry notice, and the admin view of all tokens on `/settings/tokens`.
-* Phase 2: the package `internal/acl` with the articles and the notes. The other services are not moved yet.
+* Phase 2: the package `internal/acl` with the articles, the notes and the search. The other services are not moved yet.
 
 The API itself is described in [api.md](api.md).
 
@@ -280,7 +280,7 @@ Two more conditions keep today's queries without a change of behavior:
 
 Each function returns a condition in parentheses. Thus a later rule can add an `OR` without a change in the callers.
 
-A function comes into the package with the first service that uses it. The first PR moves the articles and adds `OwnedSQL`, `WritableSQL`, `SharedSQL` and `PublicSQL`.
+A function comes into the package with the first service that uses it. The first PR moves the articles and adds `OwnedSQL`, `WritableSQL`, `SharedSQL` and `PublicSQL`. The search adds `ReadableSQL`.
 
 The services move to these functions one by one, one PR per service. A guard test reads the Go source. If a file outside `internal/acl` contains `owner_id =` or `visibility IN` in SQL, the test fails. It works like the test `TestTemplatesHaveNoInlineJavaScript`. The guard test starts with a list of the files not yet moved. Each PR removes its file from the list.
 
