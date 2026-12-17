@@ -102,8 +102,7 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.ErrorIs(t, attachments.RenameAttachment(ctx, db, other.ID, loose.ID, "přejmenováno.txt"), core.ErrNotFound, "the other user cannot rename it")
-		// DeleteAttachment returns sql.ErrNoRows here today, not core.ErrNotFound.
-		assert.Error(t, attachments.DeleteAttachment(ctx, db, other.ID, loose.ID), "the other user cannot delete it")
+		assert.ErrorIs(t, attachments.DeleteAttachment(ctx, db, other.ID, loose.ID), core.ErrNotFound, "the other user cannot delete it")
 		found, err := attachments.FindAttachments(ctx, db, owner.ID, loose.ID.String())
 		require.NoError(t, err)
 		require.Len(t, found, 1, "the attachment still exists")
