@@ -26,6 +26,16 @@ func NewUserError(format string, args ...any) error {
 	return &UserError{msg: err.Error(), err: errors.Unwrap(err)}
 }
 
+// ErrNotFound marks a user-facing error for a record that does not exist, is
+// deleted, or belongs to another user. The web layer can answer 404 for it.
+var ErrNotFound = errors.New("not found")
+
+// NewNotFoundError returns a user-facing error with the given message that
+// matches ErrNotFound with errors.Is.
+func NewNotFoundError(msg string) error {
+	return &UserError{msg: msg, err: ErrNotFound}
+}
+
 // UserMessage returns the message of the first UserError in err's chain.
 func UserMessage(err error) (string, bool) {
 	var userErr *UserError
@@ -44,7 +54,7 @@ func RequireAffected(result sql.Result, notFound string) error {
 		return fmt.Errorf("check affected rows: %w", err)
 	}
 	if n == 0 {
-		return NewUserError("%s", notFound)
+		return NewNotFoundError(notFound)
 	}
 	return nil
 }

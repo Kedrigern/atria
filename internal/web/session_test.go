@@ -312,14 +312,30 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 	})
 
 	t.Run("note update and delete", func(t *testing.T) {
-		// The handlers answer 500 today; the rule is that the request fails
-		// and the note does not change. The update goes through
-		// notes.UpdateNote, the delete through core.SoftDeleteEntity.
+		// The note of another user answers 404, as if it did not exist. The
+		// update goes through notes.UpdateNote, the delete through
+		// core.SoftDeleteEntity.
 		w := postForm(r, "/api/notes/"+note.ID.String()+"/update", attacker,
 			url.Values{"title": {"Přepsáno"}, "path": {"/"}, "markdown_content": {"pwned"}})
-		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot change the note")
+		assert.Equal(t, http.StatusNotFound, w.Code, "another user cannot change the note")
 		w = postForm(r, "/api/notes/"+note.ID.String()+"/delete", attacker, url.Values{})
-		assert.GreaterOrEqual(t, w.Code, http.StatusBadRequest, "another user cannot delete the note")
+		assert.Equal(t, http.StatusNotFound, w.Code, "another user cannot delete the note")
+
+		missing := "/api/notes/" + core.NewUUID().String()
+		assert.Equal(t, http.StatusNotFound, postForm(r, missing+"/update", attacker, url.Values{"title": {"Nic"}}).Code,
+			"updating a note that does not exist answers 404")
+		assert.Equal(t, http.StatusNotFound, postForm(r, missing+"/delete", attacker, url.Values{}).Code,
+			"deleting a note that does not exist answers 404")
+
+		trashed, err := notes.CreateNote(ctx, db, owner.ID, "Starý seznam", "/", "Mouka, sůl.")
+		require.NoError(t, err)
+		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, trashed.ID))
+		asUser(t, owner)
+		defer asUser(t, attacker)
+		assert.Equal(t, http.StatusNotFound, postForm(r, "/api/notes/"+trashed.ID.String()+"/update", owner, url.Values{"title": {"Nový seznam"}}).Code,
+			"the owner cannot update a note in the trash")
+		assert.Equal(t, http.StatusNotFound, postForm(r, "/api/notes/"+trashed.ID.String()+"/delete", owner, url.Values{}).Code,
+			"deleting a note that is already in the trash answers 404")
 
 		got, err := notes.GetNote(ctx, db, note.ID, owner.ID)
 		require.NoError(t, err)
