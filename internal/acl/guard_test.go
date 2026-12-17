@@ -12,12 +12,7 @@ import (
 // notMovedYet lists the files that still write the access rule in their own
 // SQL. Each PR that moves a service to package acl removes its files here
 // (docs/architecture/permissions.md, section 8).
-var notMovedYet = map[string]bool{
-	"internal/ebooks/replace.go": true,
-	"internal/ebooks/service.go": true,
-	"internal/rss/service.go":    true,
-	"internal/rss/worker.go":     true,
-}
+var notMovedYet = map[string]bool{}
 
 // accessRule matches an access check written by hand in SQL: a comparison of
 // owner_id with a query parameter (in either order), or a comparison of

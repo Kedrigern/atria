@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"atria/internal/acl"
 	"atria/internal/attachments"
 	"atria/internal/core"
 	"atria/internal/export"
@@ -98,7 +99,7 @@ func GetDownload(ctx context.Context, db *sql.DB, ownerID, ebookID uuid.UUID) (*
 		FROM entities e
 		JOIN ebooks eb ON eb.id = e.id
 		JOIN attachments a ON a.id = eb.epub_attachment_id
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.type = $3 AND e.deleted_at IS NULL
+		WHERE e.id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.type = $3 AND e.deleted_at IS NULL
 	`, ebookID, ownerID, core.TypeEbook).Scan(&download.Filename, &download.DiskPath)
 	if err == sql.ErrNoRows {
 		return nil, core.NewUserError("e-book not found")
@@ -119,7 +120,7 @@ func List(ctx context.Context, db *sql.DB, ownerID uuid.UUID, author string) ([]
 		JOIN attachments a ON a.id = eb.epub_attachment_id
 		LEFT JOIN attachments cover ON cover.id = eb.cover_attachment_id
 		LEFT JOIN rel_entity_links l ON l.source_id = e.id AND l.context = 'ebook-source'
-		WHERE e.owner_id = $1 AND e.type = $2 AND e.deleted_at IS NULL
+		WHERE ` + acl.OwnedSQL("e", 1) + ` AND e.type = $2 AND e.deleted_at IS NULL
 		  AND ($3 = '' OR $3 IN (SELECT trim(name) FROM regexp_split_to_table(eb.author, '` + authorSeparator + `') AS name))
 		GROUP BY e.id, e.title, eb.description, eb.author, eb.language, a.filename, cover.disk_path, eb.generated_at
 		ORDER BY eb.generated_at DESC
@@ -151,7 +152,7 @@ func Authors(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]string, erro
 		SELECT DISTINCT trim(name) AS name
 		FROM ebooks eb JOIN entities e ON e.id = eb.id,
 		     regexp_split_to_table(eb.author, '`+authorSeparator+`') AS name
-		WHERE e.owner_id = $1 AND e.deleted_at IS NULL AND trim(name) <> ''
+		WHERE `+acl.OwnedSQL("e", 1)+` AND e.deleted_at IS NULL AND trim(name) <> ''
 		ORDER BY name`, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("list e-book authors: %w", err)
@@ -281,7 +282,7 @@ func GetDetail(ctx context.Context, db *sql.DB, ownerID, ebookID uuid.UUID) (*De
 		JOIN ebooks eb ON eb.id = e.id
 		JOIN attachments a ON a.id = eb.epub_attachment_id
 		LEFT JOIN attachments cover ON cover.id = eb.cover_attachment_id
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.type = $3 AND e.deleted_at IS NULL
+		WHERE e.id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.type = $3 AND e.deleted_at IS NULL
 	`, ebookID, ownerID, core.TypeEbook).Scan(
 		&detail.ID, &detail.Title, &detail.Description, &detail.Author, &detail.Language, &detail.Filename, &detail.CoverDiskPath, &detail.GeneratedAt,
 	)
@@ -321,7 +322,7 @@ func Delete(ctx context.Context, db *sql.DB, ownerID, ebookID uuid.UUID) error {
 	result, err := db.ExecContext(ctx, `
 		UPDATE entities
 		SET deleted_at = CURRENT_TIMESTAMP
-		WHERE id = $1 AND owner_id = $2 AND type = $3 AND deleted_at IS NULL
+		WHERE id = $1 AND `+acl.WritableSQL("", 2)+` AND type = $3 AND deleted_at IS NULL
 	`, ebookID, ownerID, core.TypeEbook)
 	if err != nil {
 		return fmt.Errorf("delete e-book: %w", err)
@@ -408,7 +409,7 @@ func createTx(ctx context.Context, tx *sql.Tx, ownerID uuid.UUID, input CreateIn
 			INSERT INTO rel_entity_links (source_id, target_id, context)
 			SELECT $1, id, 'ebook-source'
 			FROM entities
-			WHERE id = $2 AND owner_id = $3 AND type IN ($4, $5, $6) AND deleted_at IS NULL
+			WHERE id = $2 AND `+acl.OwnedSQL("", 3)+` AND type IN ($4, $5, $6) AND deleted_at IS NULL
 			ON CONFLICT (source_id, target_id) DO NOTHING
 		`, ebookID, sourceID, ownerID, core.TypeArticle, core.TypeNote, core.TypeManuscript); err != nil {
 			return nil, fmt.Errorf("link e-book source: %w", err)
@@ -438,7 +439,7 @@ func createTx(ctx context.Context, tx *sql.Tx, ownerID uuid.UUID, input CreateIn
 
 func verifyAttachmentOwner(ctx context.Context, tx *sql.Tx, ownerID, attachmentID uuid.UUID) error {
 	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attachments WHERE id = $1 AND owner_id = $2)`, attachmentID, ownerID).Scan(&exists); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attachments WHERE id = $1 AND `+acl.OwnedSQL("", 2)+`)`, attachmentID, ownerID).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {

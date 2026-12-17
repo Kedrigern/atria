@@ -28,7 +28,7 @@ If `golangci-lint` is not installed, run it with `go run github.com/golangci/gol
 
 ## Rules in the code
 
-* Access rules: a SQL condition on `owner_id` or `visibility` belongs only in `internal/acl`. The guard test `TestAccessRulesLiveOnlyInPackageACL` fails for any other file, except the files in its list of files not moved yet. When you move a service, remove its file from the list. See `docs/architecture/permissions.md`, section 8.
+* Access rules: a SQL condition on `owner_id` or `visibility` belongs only in `internal/acl`. The guard test `TestAccessRulesLiveOnlyInPackageACL` fails for any other file. Use the functions of `internal/acl` in a new query. See `docs/architecture/permissions.md`, section 8.
 * Not found: a record can be missing, deleted or owned by another user. In each case, return an error that matches `core.ErrNotFound`. `core.RequireAffected` and `core.NewNotFoundError` make such an error. Make the handler answer 404 for it, not 500. For an example, see `respondNoteError` in `internal/web/handlers_note.go`.
 * Templates: the Content Security Policy forbids inline JavaScript. Put the code in `internal/web/static/app.js`. The guard test is `TestTemplatesHaveNoInlineJavaScript`.
 
