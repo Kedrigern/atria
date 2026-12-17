@@ -446,4 +446,32 @@ func TestAttachmentServing(t *testing.T) {
 		t.Setenv("ATRIA_ENV", "production")
 		assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code)
 	})
+
+	// A file is readable through the note it is attached to
+	// (docs/architecture/permissions.md, section 3).
+	t.Run("attachment follows the visibility of its note", func(t *testing.T) {
+		reader, err := users.CreateUser(ctx, db, "reader@atria.local", "Věra Čtenářová", "pass", core.RoleUser)
+		require.NoError(t, err)
+		asReader := func() { asUser(t, reader) }
+		asAnonymous := func() { t.Setenv("ATRIA_ENV", "production") }
+
+		require.NoError(t, core.UpdateVisibility(ctx, db, owner.ID, note.ID, core.VisibilityUsers))
+		asReader()
+		assert.Equal(t, http.StatusOK, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
+			"another user opens the file of a note visible to users")
+		asAnonymous()
+		assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
+			"an anonymous visitor does not open the file of a note visible only to users")
+
+		require.NoError(t, core.UpdateVisibility(ctx, db, owner.ID, note.ID, core.VisibilityPublic))
+		assert.Equal(t, http.StatusOK, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
+			"an anonymous visitor opens the file of a public note")
+
+		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID))
+		assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
+			"a public note in the trash does not share its file")
+		asReader()
+		assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
+			"nor does it for another user")
+	})
 }

@@ -82,6 +82,35 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		atts, err := attachments.GetEntityAttachments(ctx, db, other.ID, note.ID)
 		require.NoError(t, err)
 		assert.Empty(t, atts)
+
+		list, err := attachments.ListAttachments(ctx, db, other.ID)
+		require.NoError(t, err)
+		assert.Empty(t, list, "the attachment list of the other user does not show the owner's file")
+
+		for _, identifier := range []string{att.ID.String(), "a.txt"} {
+			found, err := attachments.FindAttachments(ctx, db, other.ID, identifier)
+			require.NoError(t, err)
+			assert.Empty(t, found, "the other user cannot find the owner's attachment by %q", identifier)
+		}
+	})
+
+	t.Run("other user cannot rename or delete an attachment", func(t *testing.T) {
+		// An attachment without a link to an entity, so that its owner may delete it.
+		file := filepath.Join(t.TempDir(), "účtenka z mlýna.txt")
+		require.NoError(t, os.WriteFile(file, []byte("Mouka 2 pytle, 340 Kč"), 0o600))
+		loose, err := attachments.AddAttachment(ctx, db, owner.ID, file, "účtenka z mlýna.txt")
+		require.NoError(t, err)
+
+		assert.ErrorIs(t, attachments.RenameAttachment(ctx, db, other.ID, loose.ID, "přejmenováno.txt"), core.ErrNotFound, "the other user cannot rename it")
+		// DeleteAttachment returns sql.ErrNoRows here today, not core.ErrNotFound.
+		assert.Error(t, attachments.DeleteAttachment(ctx, db, other.ID, loose.ID), "the other user cannot delete it")
+		found, err := attachments.FindAttachments(ctx, db, owner.ID, loose.ID.String())
+		require.NoError(t, err)
+		require.Len(t, found, 1, "the attachment still exists")
+		assert.Equal(t, "účtenka z mlýna.txt", found[0].Filename, "the name of the owner stays")
+
+		require.NoError(t, attachments.RenameAttachment(ctx, db, owner.ID, loose.ID, "účtenka.txt"), "the owner can rename it")
+		require.NoError(t, attachments.DeleteAttachment(ctx, db, owner.ID, loose.ID), "the owner can delete it")
 	})
 }
 

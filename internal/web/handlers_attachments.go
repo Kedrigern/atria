@@ -1,6 +1,7 @@
 package web
 
 import (
+	"atria/internal/acl"
 	"atria/internal/attachments"
 	"atria/internal/core"
 	"fmt"
@@ -129,18 +130,14 @@ func (s *Server) handleProtectedAttachment(c *gin.Context) {
 	// images of a shared note load for everyone who can read the note.
 	query := `SELECT a.mime_type, a.filename FROM attachments a
 		WHERE a.disk_path = $1 AND a.deleted_at IS NULL
-		  AND (a.visibility = 'public' OR EXISTS (
-		      SELECT 1 FROM rel_entity_attachments rea JOIN entities e ON e.id = rea.entity_id
-		      WHERE rea.attachment_id = a.id AND e.deleted_at IS NULL AND e.visibility = 'public'))
+		  AND ` + acl.AttachmentPublicSQL("a") + `
 		LIMIT 1`
 	args := []any{relDiskPath}
 	if user != nil {
 		query = `SELECT a.mime_type, a.filename FROM attachments a
 			WHERE a.disk_path = $1 AND a.deleted_at IS NULL
-			  AND (a.owner_id = $2 OR a.visibility IN ('users', 'public') OR EXISTS (
-			      SELECT 1 FROM rel_entity_attachments rea JOIN entities e ON e.id = rea.entity_id
-			      WHERE rea.attachment_id = a.id AND e.deleted_at IS NULL AND e.visibility IN ('users', 'public')))
-			ORDER BY (a.owner_id = $2) DESC
+			  AND ` + acl.AttachmentReadableSQL("a", 2) + `
+			ORDER BY ` + acl.OwnedSQL("a", 2) + ` DESC
 			LIMIT 1`
 		args = append(args, user.ID)
 	}

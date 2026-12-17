@@ -13,21 +13,19 @@ import (
 // SQL. Each PR that moves a service to package acl removes its files here
 // (docs/architecture/permissions.md, section 8).
 var notMovedYet = map[string]bool{
-	"internal/attachments/service.go":      true,
-	"internal/collections/service.go":      true,
-	"internal/core/entity.go":              true,
-	"internal/core/folders.go":             true,
-	"internal/core/resolver.go":            true,
-	"internal/core/tags.go":                true,
-	"internal/ebooks/replace.go":           true,
-	"internal/ebooks/service.go":           true,
-	"internal/links/service.go":            true,
-	"internal/manuscripts/service.go":      true,
-	"internal/rss/service.go":              true,
-	"internal/rss/worker.go":               true,
-	"internal/tables/service.go":           true,
-	"internal/web/handlers_attachments.go": true,
-	"internal/web/handlers_tokens.go":      true,
+	"internal/collections/service.go": true,
+	"internal/core/entity.go":         true,
+	"internal/core/folders.go":        true,
+	"internal/core/resolver.go":       true,
+	"internal/core/tags.go":           true,
+	"internal/ebooks/replace.go":      true,
+	"internal/ebooks/service.go":      true,
+	"internal/links/service.go":       true,
+	"internal/manuscripts/service.go": true,
+	"internal/rss/service.go":         true,
+	"internal/rss/worker.go":          true,
+	"internal/tables/service.go":      true,
+	"internal/web/handlers_tokens.go": true,
 }
 
 // accessRule matches an access check written by hand in SQL: a comparison of
