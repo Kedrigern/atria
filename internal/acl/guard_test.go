@@ -20,7 +20,6 @@ var notMovedYet = map[string]bool{
 	"internal/rss/service.go":         true,
 	"internal/rss/worker.go":          true,
 	"internal/tables/service.go":      true,
-	"internal/web/handlers_tokens.go": true,
 }
 
 // accessRule matches an access check written by hand in SQL: a comparison of

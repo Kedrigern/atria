@@ -90,11 +90,6 @@ func tokenRows(tokens []auth.Token, now time.Time) []tokenRow {
 func (s *Server) profileData(c *gin.Context, user *core.User) (gin.H, error) {
 	ctx := c.Request.Context()
 
-	var noteCount, articleCount, tagCount int
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM notes WHERE owner_id = $1`, user.ID).Scan(&noteCount)
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM articles WHERE owner_id = $1`, user.ID).Scan(&articleCount)
-	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tags WHERE owner_id = $1`, user.ID).Scan(&tagCount)
-
 	tokens, err := auth.ListTokens(ctx, s.db, user.ID)
 	if err != nil {
 		return nil, err
@@ -103,9 +98,6 @@ func (s *Server) profileData(c *gin.Context, user *core.User) (gin.H, error) {
 	return gin.H{
 		"User":                 user,
 		"SSOManagementURL":     os.Getenv("SSO_MANAGEMENT_URL"),
-		"NoteCount":            noteCount,
-		"ArticleCount":         articleCount,
-		"TagCount":             tagCount,
 		"AllAreas":             core.Areas,
 		"SettingsTab":          "profile",
 		"Tokens":               tokenRows(tokens, time.Now()),
