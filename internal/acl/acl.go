@@ -66,3 +66,30 @@ func SharedSQL(alias string, userParam int) string {
 func PublicSQL(alias string) string {
 	return fmt.Sprintf("(%s = 'public')", column(alias, "visibility"))
 }
+
+// An attachment has its own owner_id and visibility, so the functions above
+// also work on the attachments table. A file is also readable through an
+// entity it is attached to: the images of a shared note load for everyone
+// who can read the note.
+
+// linkedEntitySQL returns the condition that the attachment is linked to an
+// active entity whose visibility matches the given values.
+func linkedEntitySQL(alias, visibility string) string {
+	return fmt.Sprintf(`EXISTS (
+		SELECT 1 FROM rel_entity_attachments rea JOIN entities e ON e.id = rea.entity_id
+		WHERE rea.attachment_id = %s AND e.deleted_at IS NULL AND e.visibility IN (%s))`,
+		column(alias, "id"), visibility)
+}
+
+// AttachmentReadableSQL returns the condition for the attachments that the
+// user can open: the own attachments, the attachments visible to users, and
+// the attachments of an entity visible to users.
+func AttachmentReadableSQL(alias string, userParam int) string {
+	return fmt.Sprintf("(%s OR %s)", ReadableSQL(alias, userParam), linkedEntitySQL(alias, visibleToOthers))
+}
+
+// AttachmentPublicSQL returns the condition for the attachments that anyone
+// can open: public attachments and the attachments of a public entity.
+func AttachmentPublicSQL(alias string) string {
+	return fmt.Sprintf("(%s OR %s)", PublicSQL(alias), linkedEntitySQL(alias, "'public'"))
+}

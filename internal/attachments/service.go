@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 
 	"github.com/gabriel-vasile/mimetype"
@@ -83,7 +84,7 @@ func addAttachment(ctx context.Context, db querier, files *NewFiles, ownerID uui
 	fileHash := hex.EncodeToString(hash.Sum(nil))
 
 	var existing core.Attachment
-	queryCheck := `SELECT id, owner_id, filename, mime_type, size_bytes, file_hash, disk_path, created_at FROM attachments WHERE owner_id = $1 AND file_hash = $2`
+	queryCheck := `SELECT id, owner_id, filename, mime_type, size_bytes, file_hash, disk_path, created_at FROM attachments WHERE ` + acl.OwnedSQL("", 1) + ` AND file_hash = $2`
 	err = db.QueryRowContext(ctx, queryCheck, ownerID, fileHash).Scan(
 		&existing.ID, &existing.OwnerID, &existing.Filename, &existing.MimeType,
 		&existing.SizeBytes, &existing.FileHash, &existing.DiskPath, &existing.CreatedAt,
@@ -201,7 +202,7 @@ func ListAttachments(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]core
 		SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.disk_path, a.created_at,
 	    (SELECT COUNT(*) FROM rel_entity_attachments WHERE attachment_id = a.id) AS link_count
 		FROM attachments a
-		WHERE a.owner_id = $1
+		WHERE ` + acl.OwnedSQL("a", 1) + `
 		ORDER BY a.created_at DESC
 	`
 	rows, err := db.QueryContext(ctx, query, ownerID)
@@ -227,7 +228,7 @@ func GetEntityAttachments(ctx context.Context, db *sql.DB, ownerID, entityID uui
 		SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.disk_path, a.created_at
 		FROM attachments a
 		JOIN rel_entity_attachments rel ON a.id = rel.attachment_id
-		WHERE rel.entity_id = $1 AND a.owner_id = $2
+		WHERE rel.entity_id = $1 AND ` + acl.OwnedSQL("a", 2) + `
 		ORDER BY a.created_at DESC
 	`
 	rows, err := db.QueryContext(ctx, query, entityID, ownerID)
@@ -249,7 +250,7 @@ func GetEntityAttachments(ctx context.Context, db *sql.DB, ownerID, entityID uui
 
 // FindAttachments resolves an attachment by full UUID, short UUID suffix, or exact filename.
 func FindAttachments(ctx context.Context, db *sql.DB, ownerID uuid.UUID, identifier string) ([]core.Attachment, error) {
-	query := `SELECT id, filename FROM attachments WHERE owner_id = $1`
+	query := `SELECT id, filename FROM attachments WHERE ` + acl.OwnedSQL("", 1)
 	args := []interface{}{ownerID}
 
 	if parsedID, err := core.ParseUUID(identifier); err == nil {
@@ -279,7 +280,7 @@ func FindAttachments(ctx context.Context, db *sql.DB, ownerID uuid.UUID, identif
 
 // RenameAttachment updates the filename of an attachment in the database.
 func RenameAttachment(ctx context.Context, db *sql.DB, ownerID, attachmentID uuid.UUID, newName string) error {
-	query := `UPDATE attachments SET filename = $1, updated_at = NOW() WHERE id = $2 AND owner_id = $3`
+	query := `UPDATE attachments SET filename = $1, updated_at = NOW() WHERE id = $2 AND ` + acl.WritableSQL("", 3)
 	result, err := db.ExecContext(ctx, query, newName, attachmentID, ownerID)
 	if err != nil {
 		return fmt.Errorf("failed to rename attachment: %w", err)
@@ -295,7 +296,7 @@ func DeleteAttachment(ctx context.Context, db *sql.DB, ownerID, attachmentID uui
 	// Verify the attachment exists and count how many entities reference it.
 	queryCheck := `
 		SELECT disk_path, (SELECT COUNT(*) FROM rel_entity_attachments WHERE attachment_id = a.id)
-		FROM attachments a WHERE id = $1 AND owner_id = $2
+		FROM attachments a WHERE id = $1 AND ` + acl.WritableSQL("a", 2) + `
 	`
 	err := db.QueryRowContext(ctx, queryCheck, attachmentID, ownerID).Scan(&diskPath, &linkCount)
 	if err != nil {
@@ -307,7 +308,7 @@ func DeleteAttachment(ctx context.Context, db *sql.DB, ownerID, attachmentID uui
 	}
 
 	// 1. Delete from database.
-	_, err = db.ExecContext(ctx, `DELETE FROM attachments WHERE id = $1 AND owner_id = $2`, attachmentID, ownerID)
+	_, err = db.ExecContext(ctx, `DELETE FROM attachments WHERE id = $1 AND `+acl.WritableSQL("", 2), attachmentID, ownerID)
 	if err != nil {
 		return err
 	}
