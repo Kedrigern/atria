@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"strings"
 
+	"atria/internal/acl"
+
 	"github.com/gofrs/uuid/v5"
 )
 
 // SoftDeleteEntity marks an entity as deleted without removing it from the database.
 func SoftDeleteEntity(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID) error {
-	query := `UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`
+	query := `UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1 AND ` + acl.WritableSQL("", 2) + ` AND deleted_at IS NULL`
 	result, err := db.ExecContext(ctx, query, entityID, ownerID)
 	if err != nil {
 		return fmt.Errorf("failed to delete entity: %w", err)
@@ -21,7 +23,8 @@ func SoftDeleteEntity(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UU
 
 // UpdateVisibility sets the visibility of any entity owned by ownerID.
 func UpdateVisibility(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID, visibility Visibility) error {
-	query := `UPDATE entities SET visibility = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND owner_id = $3 AND deleted_at IS NULL`
+	// Only the owner shares an entity, also when grants let others change it.
+	query := `UPDATE entities SET visibility = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND ` + acl.OwnedSQL("", 3) + ` AND deleted_at IS NULL`
 	result, err := db.ExecContext(ctx, query, visibility, entityID, ownerID)
 	if err != nil {
 		return fmt.Errorf("failed to update visibility: %w", err)
@@ -61,7 +64,7 @@ func RenameEntity(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID, 
 	query := `
 		UPDATE entities
 		SET title = $1, slug = $2, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3 AND owner_id = $4 AND deleted_at IS NULL
+		WHERE id = $3 AND ` + acl.WritableSQL("", 4) + ` AND deleted_at IS NULL
 	`
 	result, err := db.ExecContext(ctx, query, newTitle, slug, entityID, ownerID)
 	if err != nil {

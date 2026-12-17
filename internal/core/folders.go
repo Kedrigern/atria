@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"atria/internal/acl"
+
 	"github.com/gofrs/uuid/v5"
 )
 
@@ -40,7 +42,7 @@ func EnsurePath(ctx context.Context, tx *sql.Tx, ownerID uuid.UUID, path string)
 			return nil, fmt.Errorf("failed to upsert folder '%s': %w", part, err)
 		}
 
-		queryFind := `SELECT id FROM entities WHERE owner_id = $1 AND type = $2 AND title = $3 AND parent_id IS NOT DISTINCT FROM $4 AND deleted_at IS NULL`
+		queryFind := `SELECT id FROM entities WHERE ` + acl.OwnedSQL("", 1) + ` AND type = $2 AND title = $3 AND parent_id IS NOT DISTINCT FROM $4 AND deleted_at IS NULL`
 		err = tx.QueryRowContext(ctx, queryFind, ownerID, TypeFolder, part, currentParentID).Scan(&folderID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to retrieve folder id for '%s': %w", part, err)

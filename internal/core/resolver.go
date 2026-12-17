@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 
+	"atria/internal/acl"
+
 	"github.com/gofrs/uuid/v5"
 )
 
@@ -19,7 +21,7 @@ type EntitySummary struct {
 
 // FindEntities resolves an entity by full UUID, short UUID suffix, or exact title.
 func FindEntities(ctx context.Context, db *sql.DB, ownerID uuid.UUID, entityType EntityType, identifier string, includeDeleted bool) ([]EntitySummary, error) {
-	query := `SELECT id, title, type FROM entities WHERE owner_id = $1`
+	query := `SELECT id, title, type FROM entities WHERE ` + acl.OwnedSQL("", 1)
 	args := []interface{}{ownerID}
 
 	if parsedID, err := ParseUUID(identifier); err == nil {

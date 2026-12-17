@@ -108,6 +108,36 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		}
 	})
 
+	t.Run("other user resolves only own entities and folders", func(t *testing.T) {
+		for _, identifier := range []string{note.ID.String(), "Private"} {
+			found, err := core.FindEntities(ctx, db, other.ID, "", identifier, true)
+			require.NoError(t, err)
+			assert.Empty(t, found, "the other user cannot resolve the owner's note by %q", identifier)
+		}
+		found, err := core.FindEntities(ctx, db, owner.ID, core.TypeNote, "Private", false)
+		require.NoError(t, err)
+		assert.Len(t, found, 1, "the owner resolves the note by its title")
+
+		// A note visible to users can be read by the other user, but not
+		// resolved: the callers of FindEntities change what they resolve.
+		shared, err := notes.CreateNote(ctx, db, owner.ID, "Kniha mlýna", "/", "z")
+		require.NoError(t, err)
+		require.NoError(t, core.UpdateVisibility(ctx, db, owner.ID, shared.ID, core.VisibilityUsers))
+		found, err = core.FindEntities(ctx, db, other.ID, "", shared.ID.String(), false)
+		require.NoError(t, err)
+		assert.Empty(t, found, "the other user cannot resolve the owner's note even when it is visible to users")
+
+		ownNote, err := notes.CreateNote(ctx, db, owner.ID, "Mlýnské účty", "/rodina/mlýn", "x")
+		require.NoError(t, err)
+		otherNote, err := notes.CreateNote(ctx, db, other.ID, "Nákup osiva", "/rodina/mlýn", "y")
+		require.NoError(t, err)
+		var ownFolderOwner, otherFolderOwner string
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT f.owner_id FROM entities n JOIN entities f ON f.id = n.parent_id WHERE n.id = $1`, ownNote.ID).Scan(&ownFolderOwner))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT f.owner_id FROM entities n JOIN entities f ON f.id = n.parent_id WHERE n.id = $1`, otherNote.ID).Scan(&otherFolderOwner))
+		assert.Equal(t, owner.ID.String(), ownFolderOwner)
+		assert.Equal(t, other.ID.String(), otherFolderOwner, "a folder with the same path is a new folder of the other user, not the owner's folder")
+	})
+
 	t.Run("other user cannot rename or delete an attachment", func(t *testing.T) {
 		// An attachment without a link to an entity, so that its owner may delete it.
 		file := filepath.Join(t.TempDir(), "účtenka z mlýna.txt")
