@@ -171,6 +171,41 @@ func TestSearch(t *testing.T) {
 		assert.Equal(t, "note", results[0].Type)
 	})
 
+	// Articles follow the same rule as notes: another user finds them only
+	// when they are visible to users (docs/architecture/permissions.md, section 3).
+	t.Run("Visibility_OtherUsersArticleOnlyWhenVisibleToUsers", func(t *testing.T) {
+		jana, err := users.CreateUser(ctx, db, "jana_articles@atria.local", "Jana Nováková", "pass", core.RoleUser)
+		require.NoError(t, err)
+		hidden := insertArticle(t, jana.ID, "Mlýnské kameny", "pulsar timing arrays measure gravitational waves")
+		shared := insertArticle(t, jana.ID, "Vodní kola", "pulsar glitches change the rotation of a neutron star")
+		_, err = db.ExecContext(ctx, `UPDATE entities SET visibility = 'users' WHERE id = $1`, shared)
+		require.NoError(t, err)
+
+		results, err := search.Search(ctx, db, user.ID, "pulsar", "articles", false)
+		require.NoError(t, err)
+		require.Len(t, results, 1, "only the article visible to users is found")
+		assert.Equal(t, shared, results[0].ID)
+		assert.NotEqual(t, hidden, results[0].ID, "a private article of another user stays hidden")
+	})
+
+	// RSS items belong only to the reader of the feed, whatever the visibility
+	// of the feed entity is.
+	t.Run("Visibility_OtherUsersRSSItemsNotReturned", func(t *testing.T) {
+		petr, err := users.CreateUser(ctx, db, "petr_rss@atria.local", "Petr Svoboda", "pass", core.RoleUser)
+		require.NoError(t, err)
+		insertRSSItem(t, petr.ID, "Hvězdárna Ondřejov", "Blazar Flare", "blazar jets point straight at the Earth")
+		_, err = db.ExecContext(ctx, `UPDATE entities SET visibility = 'users' WHERE owner_id = $1 AND type = 'rss'`, petr.ID)
+		require.NoError(t, err)
+
+		results, err := search.Search(ctx, db, user.ID, "blazar", "", false)
+		require.NoError(t, err)
+		assert.Empty(t, results, "another user does not find the RSS items of a feed of Petr")
+
+		own, err := search.Search(ctx, db, petr.ID, "blazar", "rss", false)
+		require.NoError(t, err)
+		assert.Len(t, own, 1, "the reader of the feed finds the item")
+	})
+
 	t.Run("RSSItemSearch", func(t *testing.T) {
 		insertRSSItem(t, user.ID, "Science Feed", "Supernova Explosion", "supernova occurs when a massive star collapses")
 

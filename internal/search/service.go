@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 
+	"atria/internal/acl"
+
 	"github.com/gofrs/uuid/v5"
 )
 
@@ -56,7 +58,7 @@ func HeadlineText(headline string) string {
 
 // notesSubquery is a sub-SELECT for notes.
 // $1 = search query string, $2 = ownerID.
-const notesSubquery = `
+var notesSubquery = `
 SELECT
     e.id,
     'note'                                                    AS type,
@@ -77,11 +79,11 @@ WHERE (n.search_vector @@ q
    OR e.id IN (SELECT rea.entity_id FROM rel_entity_attachments rea JOIN attachments att ON rea.attachment_id = att.id WHERE to_tsvector('english', att.filename) @@ q)
 )
   AND e.deleted_at IS NULL
-  AND (e.owner_id = $2 OR e.visibility IN ('users', 'public'))`
+  AND ` + acl.ReadableSQL("e", 2)
 
 // manuscriptsSubquery is a sub-SELECT for manuscripts. Books are private
 // drafts, so only the owner finds them. $1 = search query string, $2 = ownerID.
-const manuscriptsSubquery = `
+var manuscriptsSubquery = `
 SELECT
     e.id,
     'manuscript'                                              AS type,
@@ -100,11 +102,11 @@ WHERE (m.search_vector @@ q
    OR e.id IN (SELECT ret.entity_id FROM rel_entity_tags ret JOIN tags t ON ret.tag_id = t.id WHERE to_tsvector('english', replace(t.name, '-', ' ')) @@ q)
 )
   AND e.deleted_at IS NULL
-  AND e.owner_id = $2`
+  AND ` + acl.OwnedSQL("e", 2)
 
 // articlesSubqueryBase is the articles sub-SELECT without an archived filter.
 // $1 = search query string, $2 = ownerID.
-const articlesSubqueryBase = `
+var articlesSubqueryBase = `
   SELECT
       e.id,
       'article'                                                                              AS type,
@@ -125,11 +127,11 @@ const articlesSubqueryBase = `
      OR e.id IN (SELECT rea.entity_id FROM rel_entity_attachments rea JOIN attachments att ON rea.attachment_id = att.id WHERE to_tsvector('english', att.filename) @@ q)
   )
     AND e.deleted_at IS NULL
-    AND (e.owner_id = $2 OR e.visibility IN ('users', 'public'))`
+    AND ` + acl.ReadableSQL("e", 2)
 
 // rssItemsSubqueryBase is the RSS items sub-SELECT without a read_at filter.
 // $1 = search query string, $2 = ownerID.
-const rssItemsSubqueryBase = `
+var rssItemsSubqueryBase = `
     SELECT
         ri.id,
         'rss_item'                                                                           AS type,
@@ -148,7 +150,7 @@ const rssItemsSubqueryBase = `
     WHERE (ri.search_vector @@ q
        OR f_entity.id IN (SELECT ret.entity_id FROM rel_entity_tags ret JOIN tags t ON ret.tag_id = t.id WHERE to_tsvector('english', replace(t.name, '-', ' ')) @@ q)
     )
-      AND f_entity.owner_id = $2`
+      AND ` + acl.OwnedSQL("f_entity", 2)
 
 // Search performs a full-text search across notes, articles, and/or rss_items.
 //

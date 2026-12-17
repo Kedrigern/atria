@@ -46,6 +46,14 @@ func WritableSQL(alias string, userParam int) string {
 	return OwnedSQL(alias, userParam)
 }
 
+// ReadableSQL returns the condition for the entities that the user can read:
+// the own entities and the entities of other users with visibility users or
+// public. Lists such as search use it.
+func ReadableSQL(alias string, userParam int) string {
+	return fmt.Sprintf("(%s = $%d OR %s IN (%s))",
+		column(alias, "owner_id"), userParam, column(alias, "visibility"), visibleToOthers)
+}
+
 // SharedSQL returns the condition for the entities of other users that the
 // user can read, for the read-only view of an entity.
 func SharedSQL(alias string, userParam int) string {
