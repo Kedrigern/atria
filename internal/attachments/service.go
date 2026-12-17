@@ -290,27 +290,40 @@ func RenameAttachment(ctx context.Context, db *sql.DB, ownerID, attachmentID uui
 
 // DeleteAttachment removes an orphaned attachment from both the database and disk.
 func DeleteAttachment(ctx context.Context, db *sql.DB, ownerID, attachmentID uuid.UUID) error {
-	var diskPath string
-	var linkCount int
-
-	// Verify the attachment exists and count how many entities reference it.
-	queryCheck := `
-		SELECT disk_path, (SELECT COUNT(*) FROM rel_entity_attachments WHERE attachment_id = a.id)
-		FROM attachments a WHERE id = $1 AND ` + acl.WritableSQL("a", 2) + `
-	`
-	err := db.QueryRowContext(ctx, queryCheck, attachmentID, ownerID).Scan(&diskPath, &linkCount)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to begin attachment delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Lock the row. A request that links the attachment at the same time
+	// holds a key share lock on it until it commits, so this waits for it and
+	// the count below sees its link. A link that comes later waits for this
+	// transaction and then fails on the foreign key.
+	var diskPath string
+	err = tx.QueryRowContext(ctx, `SELECT disk_path FROM attachments a WHERE a.id = $1 AND `+acl.WritableSQL("a", 2)+` FOR UPDATE`,
+		attachmentID, ownerID).Scan(&diskPath)
+	if err == sql.ErrNoRows {
+		return core.NewNotFoundError("attachment not found")
+	}
+	if err != nil {
+		return fmt.Errorf("failed to find attachment: %w", err)
 	}
 
+	var linkCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM rel_entity_attachments WHERE attachment_id = $1`, attachmentID).Scan(&linkCount); err != nil {
+		return fmt.Errorf("failed to count attachment links: %w", err)
+	}
 	if linkCount > 0 {
 		return core.NewUserError("attachment cannot be deleted: still linked to %d entities", linkCount)
 	}
 
-	// 1. Delete from database.
-	_, err = db.ExecContext(ctx, `DELETE FROM attachments WHERE id = $1 AND `+acl.WritableSQL("", 2), attachmentID, ownerID)
-	if err != nil {
-		return err
+	// 1. Delete from database. The row is locked and its owner is checked above.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE id = $1`, attachmentID); err != nil {
+		return fmt.Errorf("failed to delete attachment: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit attachment delete: %w", err)
 	}
 
 	// 2. Delete from disk, unless another user's attachment row still points
