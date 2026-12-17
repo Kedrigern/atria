@@ -59,7 +59,7 @@ func loadForUpdate(ctx context.Context, tx *sql.Tx, ownerID, ebookID uuid.UUID) 
 		FOR UPDATE OF e, eb
 	`, ebookID, ownerID, core.TypeEbook).Scan(&s.metadata.Title, &description, &author, &language, &s.epubID, &diskPath, &s.epubFilename, &s.coverID)
 	if err == sql.ErrNoRows {
-		return nil, core.NewUserError("e-book not found")
+		return nil, core.NewNotFoundError("e-book not found")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("load e-book: %w", err)

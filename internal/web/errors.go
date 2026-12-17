@@ -4,6 +4,7 @@ import (
 	"atria/internal/core"
 	"errors"
 	"log"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
@@ -34,6 +35,17 @@ func userFacingError(message string, err error) string {
 
 func logRequestError(c *gin.Context, message string, err error) {
 	log.Printf("ERROR %s %s: %s: %v", c.Request.Method, c.Request.URL.Path, message, err)
+}
+
+// respondNotFoundOr answers 404 with notFound when err matches
+// core.ErrNotFound: the record is missing, deleted or owned by another user.
+// For any other error it responds as respondError does.
+func (s *Server) respondNotFoundOr(c *gin.Context, notFound string, status int, message string, err error) {
+	if errors.Is(err, core.ErrNotFound) {
+		s.renderError(c, http.StatusNotFound, notFound)
+		return
+	}
+	s.respondError(c, status, message, err)
 }
 
 // respondError logs err with request context and responds with a safe message.
