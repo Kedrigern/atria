@@ -259,7 +259,7 @@ func (s *Server) handleNoteDelete(c *gin.Context) {
 		return
 	}
 
-	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, id); err != nil {
+	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, id, core.TypeNote); err != nil {
 		s.respondNoteError(c, "Failed to delete note", err)
 		return
 	}

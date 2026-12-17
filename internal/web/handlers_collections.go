@@ -113,7 +113,7 @@ func (s *Server) handleCollectionDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, coll.ID); err != nil {
+	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, coll.ID, core.TypeCollection); err != nil {
 		s.respondError(c, http.StatusInternalServerError, "Failed to delete the collection", err)
 		return
 	}

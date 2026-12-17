@@ -392,7 +392,7 @@ func (s *Server) handleRSSFeedDelete(c *gin.Context) {
 		return
 	}
 
-	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, id); err != nil {
+	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, id, core.TypeRSS); err != nil {
 		s.respondNotFoundOr(c, "Feed not found", http.StatusInternalServerError, "Could not move the feed to the trash", err)
 		return
 	}

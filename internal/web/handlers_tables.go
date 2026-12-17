@@ -196,7 +196,7 @@ func (s *Server) handleTableDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, t.ID); err != nil {
+	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, t.ID, core.TypeSpreadsheet); err != nil {
 		s.respondError(c, http.StatusInternalServerError, "Failed to delete table", err)
 		return
 	}

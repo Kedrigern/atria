@@ -112,7 +112,7 @@ var manuscriptRmCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if err := core.SoftDeleteEntity(app.Ctx, app.DB, app.Owner.ID, entity.ID); err != nil {
+		if err := core.SoftDeleteEntity(app.Ctx, app.DB, app.Owner.ID, entity.ID, core.TypeManuscript); err != nil {
 			return err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "🗑️  Moved %q to the trash\n", entity.Title)
