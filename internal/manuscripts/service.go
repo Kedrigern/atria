@@ -15,6 +15,7 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"gopkg.in/yaml.v3"
 
+	"atria/internal/acl"
 	"atria/internal/core"
 )
 
@@ -200,7 +201,7 @@ func Import(ctx context.Context, db *sql.DB, ownerID uuid.UUID, path string, in 
 	var existing uuid.UUID
 	err = tx.QueryRowContext(ctx, `
 		SELECT id FROM entities
-		WHERE owner_id = $1 AND type = $2 AND title = $3 AND deleted_at IS NULL
+		WHERE `+acl.OwnedSQL("", 1)+` AND type = $2 AND title = $3 AND deleted_at IS NULL
 		  AND parent_id IS NOT DISTINCT FROM $4`,
 		ownerID, core.TypeManuscript, in.Title, parentID).Scan(&existing)
 	switch {
@@ -268,7 +269,7 @@ func updateTx(ctx context.Context, tx *sql.Tx, ownerID, id uuid.UUID, path strin
 	result, err := tx.ExecContext(ctx, `
 		UPDATE entities
 		SET title = $1, slug = $2, path = $3, parent_id = $4, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $5 AND owner_id = $6 AND type = $7 AND deleted_at IS NULL`,
+		WHERE id = $5 AND `+acl.WritableSQL("", 6)+` AND type = $7 AND deleted_at IS NULL`,
 		in.Title, slug(in.Title), path, parentID, id, ownerID, core.TypeManuscript)
 	if err != nil {
 		return fmt.Errorf("update manuscript entity: %w", err)
@@ -302,7 +303,7 @@ func Get(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID) (*Manuscript, e
 		       COALESCE(entity_path(e.parent_id), '/'), e.created_at, e.updated_at,
 		       m.author, m.language, m.description, m.markdown_content
 		FROM manuscripts m JOIN entities e ON e.id = m.id
-		WHERE e.id = $1 AND e.owner_id = $2 AND e.deleted_at IS NULL`, id, ownerID).Scan(
+		WHERE e.id = $1 AND `+acl.OwnedSQL("e", 2)+` AND e.deleted_at IS NULL`, id, ownerID).Scan(
 		&m.ID, &m.ShortID, &m.ParentID, &m.OwnerID, &m.Visibility, &m.Title, &m.Slug,
 		&m.Path, &m.CreatedAt, &m.UpdatedAt,
 		&author, &language, &description, &m.Markdown)
@@ -324,7 +325,7 @@ func List(ctx context.Context, db *sql.DB, ownerID uuid.UUID) ([]Summary, error)
 		       COALESCE(m.author, ''), COALESCE(m.language, ''),
 		       char_length(m.markdown_content), e.updated_at
 		FROM manuscripts m JOIN entities e ON e.id = m.id
-		WHERE e.owner_id = $1 AND e.deleted_at IS NULL
+		WHERE `+acl.OwnedSQL("e", 1)+` AND e.deleted_at IS NULL
 		ORDER BY path, e.title`, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("list manuscripts: %w", err)
@@ -346,7 +347,7 @@ func Count(ctx context.Context, db *sql.DB, ownerID uuid.UUID) (int, error) {
 	var n int
 	err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM entities
-		WHERE owner_id = $1 AND type = $2 AND deleted_at IS NULL`, ownerID, core.TypeManuscript).Scan(&n)
+		WHERE `+acl.OwnedSQL("", 1)+` AND type = $2 AND deleted_at IS NULL`, ownerID, core.TypeManuscript).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count manuscripts: %w", err)
 	}

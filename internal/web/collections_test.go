@@ -124,6 +124,9 @@ func TestCollectionsBelongToTheirOwner(t *testing.T) {
 
 	asUser(t, martin)
 	assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/collections/"+collectionID, nil).Code, "another user cannot open the collection")
+	assert.NotContains(t, getWithCookie(r, "/collections", nil).Body.String(), collectionID, "another user does not see the collection in the list")
+	w = postForm(r, "/api/collections/create", martin, url.Values{"title": {"Gaiman"}, "sort_order": {"title"}})
+	assert.Equal(t, http.StatusSeeOther, w.Code, "another user can use the same title for an own collection")
 	w = postForm(r, "/api/collections/add-item", martin, url.Values{"collection_id": {collectionID}, "entity_id": {martinsBook.ID.String()}})
 	assert.Equal(t, http.StatusBadRequest, w.Code, "another user cannot add to the collection")
 
