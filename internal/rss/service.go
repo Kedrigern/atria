@@ -226,6 +226,8 @@ func SaveItemAsArticle(ctx context.Context, db *sql.DB, ownerID, itemID uuid.UUI
 }
 
 // MarkAsRead updates the read_at timestamp for a specific item.
+// The read state is the owner's own triage, not content of the feed, so the
+// mark functions use OwnedSQL and not WritableSQL, also when grants come.
 func MarkAsRead(ctx context.Context, db *sql.DB, ownerID, itemID uuid.UUID) error {
 	query := `
 		UPDATE rss_items

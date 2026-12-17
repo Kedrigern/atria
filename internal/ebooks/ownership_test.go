@@ -52,7 +52,7 @@ func TestAnotherUserCannotReadChangeOrUseAnEbook(t *testing.T) {
 	assert.Equal(t, "Paměti mlynáře", detail.Title, "the title of the owner stays")
 
 	_, err = Create(ctx, db, martin.ID, CreateInput{Title: "Cizí soubor", EPUBAttachmentID: book.EPUBAttachmentID})
-	assert.Error(t, err, "another user cannot make a book from the owner's EPUB file")
+	assert.ErrorContains(t, err, "attachment not found", "another user cannot make a book from the owner's EPUB file")
 
 	own := filepath.Join(t.TempDir(), "vlastni.epub")
 	writeTestEPUB(t, own, false)
