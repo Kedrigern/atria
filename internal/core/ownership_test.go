@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,7 +83,7 @@ func TestReadHelpersAreOwnerScoped(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, all, "the tag list of the other user does not show the owner's tag")
 		_, err = core.FindTagByName(ctx, db, other.ID, "secret")
-		assert.Error(t, err, "the other user cannot find the owner's tag by name")
+		assert.ErrorIs(t, err, sql.ErrNoRows, "the other user cannot find the owner's tag by name")
 		tagged, err := core.GetTagEntities(ctx, db, other.ID, "secret")
 		require.NoError(t, err)
 		assert.Empty(t, tagged, "the other user does not see the entities with the owner's tag")

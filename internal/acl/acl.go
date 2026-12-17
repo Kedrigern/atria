@@ -32,6 +32,12 @@ func column(alias, name string) string {
 // Each function returns a condition in parentheses, so that a caller can join
 // it with AND or OR, and a later rule (for example grants to one person) can
 // add an OR without a change in the callers.
+//
+// Tables: OwnedSQL works on any table with owner_id, for example tags, which
+// always belong to one user. The other functions need owner_id and visibility
+// and are for entities and attachments. A grant to one person (section 9.1 of
+// docs/architecture/permissions.md) will widen WritableSQL, ReadableSQL and
+// SharedSQL for entities. When it comes, decide how attachments follow it.
 
 // OwnedSQL returns the condition for the entities that the user owns, for
 // example the inbox of the user or the full view of an entity for its owner.

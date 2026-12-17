@@ -198,7 +198,7 @@ func MergeTags(ctx context.Context, db *sql.DB, ownerID uuid.UUID, from, into st
 	find := func(name string) (uuid.UUID, bool, error) {
 		var id uuid.UUID
 		var isSystem sql.NullBool
-		err := tx.QueryRowContext(ctx, `SELECT id, is_system FROM tags WHERE `+acl.WritableSQL("", 1)+` AND name = $2 FOR UPDATE`, ownerID, name).
+		err := tx.QueryRowContext(ctx, `SELECT id, is_system FROM tags WHERE `+acl.OwnedSQL("", 1)+` AND name = $2 FOR UPDATE`, ownerID, name).
 			Scan(&id, &isSystem)
 		if err == sql.ErrNoRows {
 			return id, false, NewUserError("tag #%s does not exist", name)
