@@ -73,11 +73,17 @@ func PublicSQL(alias string) string {
 // who can read the note.
 
 // linkedEntitySQL returns the condition that the attachment is linked to an
-// active entity whose visibility matches the given values.
+// active entity whose visibility matches the given values. The alias of the
+// attachments table must not be empty: a bare id would bind to the entity in
+// the subquery. The subquery uses its own aliases, so that they do not hide a
+// table of the caller.
 func linkedEntitySQL(alias, visibility string) string {
+	if alias == "" {
+		panic("acl: an attachment condition needs the alias of the attachments table")
+	}
 	return fmt.Sprintf(`EXISTS (
-		SELECT 1 FROM rel_entity_attachments rea JOIN entities e ON e.id = rea.entity_id
-		WHERE rea.attachment_id = %s AND e.deleted_at IS NULL AND e.visibility IN (%s))`,
+		SELECT 1 FROM rel_entity_attachments acl_rea JOIN entities acl_e ON acl_e.id = acl_rea.entity_id
+		WHERE acl_rea.attachment_id = %s AND acl_e.deleted_at IS NULL AND acl_e.visibility IN (%s))`,
 		column(alias, "id"), visibility)
 }
 
