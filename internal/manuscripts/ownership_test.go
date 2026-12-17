@@ -15,8 +15,9 @@ import (
 
 // Martin calls the manuscript service with the ID of Jana's manuscript, as a
 // caller that skips the check of the web page would. The update must not
-// change her book (docs/architecture/permissions.md, section 3).
-func TestUpdateOfAnotherUsersManuscriptChangesNothing(t *testing.T) {
+// change her book, and his list and count must not show it
+// (docs/architecture/permissions.md, section 3).
+func TestAnotherUserCannotChangeOrListAManuscript(t *testing.T) {
 	db, jana := testutil.SetupTestDB(t)
 	defer db.Close()
 	ctx := context.Background()
@@ -37,4 +38,11 @@ func TestUpdateOfAnotherUsersManuscriptChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Paměti mlynáře", got.Title, "the title of the owner stays")
 	assert.Equal(t, "# Paměti mlynáře\n\nMlýn stál u Úslavy.\n", got.Markdown, "the text of the owner stays")
+
+	list, err := manuscripts.List(ctx, db, martin.ID)
+	require.NoError(t, err)
+	assert.Empty(t, list, "another user does not see the manuscript in the list")
+	count, err := manuscripts.Count(ctx, db, martin.ID)
+	require.NoError(t, err)
+	assert.Zero(t, count, "another user does not count the manuscript")
 }

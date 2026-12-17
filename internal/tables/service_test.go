@@ -133,6 +133,9 @@ func TestTablesAreOwnerScoped(t *testing.T) {
 	assert.Error(t, tables.DeleteRow(ctx, db, other.ID, tbl.ID, inserted[0].ID))
 	_, err = tables.FindBySQLName(ctx, db, other.ID, "private_data")
 	assert.Error(t, err)
+	list, err := tables.List(ctx, db, other.ID)
+	require.NoError(t, err)
+	assert.Empty(t, list, "the table list of another user does not show the owner's table")
 
 	// The same SQL name is fine for another user.
 	_, err = tables.Create(ctx, db, other.ID, "Mine", "private_data", expenseColumns())

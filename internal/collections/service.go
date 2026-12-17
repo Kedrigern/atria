@@ -212,7 +212,7 @@ func Update(ctx context.Context, db *sql.DB, ownerID, id uuid.UUID, title, descr
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE entities SET title = $1, slug = $2, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $3 AND `+acl.WritableSQL("", 4)+``, title, slug(title), id, ownerID); err != nil {
+		WHERE id = $3 AND `+acl.WritableSQL("", 4), title, slug(title), id, ownerID); err != nil {
 		return fmt.Errorf("update collection entity: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE collections SET description = NULLIF($1, ''), sort_order = $2 WHERE id = $3`,
