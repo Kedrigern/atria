@@ -176,16 +176,15 @@ func TestSearch(t *testing.T) {
 	t.Run("Visibility_OtherUsersArticleOnlyWhenVisibleToUsers", func(t *testing.T) {
 		jana, err := users.CreateUser(ctx, db, "jana_articles@atria.local", "Jana Nováková", "pass", core.RoleUser)
 		require.NoError(t, err)
-		hidden := insertArticle(t, jana.ID, "Mlýnské kameny", "pulsar timing arrays measure gravitational waves")
+		insertArticle(t, jana.ID, "Mlýnské kameny", "pulsar timing arrays measure gravitational waves")
 		shared := insertArticle(t, jana.ID, "Vodní kola", "pulsar glitches change the rotation of a neutron star")
 		_, err = db.ExecContext(ctx, `UPDATE entities SET visibility = 'users' WHERE id = $1`, shared)
 		require.NoError(t, err)
 
 		results, err := search.Search(ctx, db, user.ID, "pulsar", "articles", false)
 		require.NoError(t, err)
-		require.Len(t, results, 1, "only the article visible to users is found")
-		assert.Equal(t, shared, results[0].ID)
-		assert.NotEqual(t, hidden, results[0].ID, "a private article of another user stays hidden")
+		require.Len(t, results, 1, "a private article of another user stays hidden")
+		assert.Equal(t, shared, results[0].ID, "the article visible to users is found")
 	})
 
 	// RSS items belong only to the reader of the feed, whatever the visibility
