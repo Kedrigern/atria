@@ -89,7 +89,7 @@ func TestBookSeriesAsCollection(t *testing.T) {
 	page = mainContent(getWithCookie(r, collectionPage, nil).Body.String())
 	assert.Equal(t, []string{"Barva kouzel", "Lehké fantastično", "Mort"}, titlesIn(page), "a collection that becomes manual starts with its current order")
 
-	require.NoError(t, core.SoftDeleteEntity(ctx, db, user.ID, books["Lehké fantastično"]))
+	require.NoError(t, core.SoftDeleteEntity(ctx, db, user.ID, books["Lehké fantastično"], core.TypeEbook))
 	page = mainContent(getWithCookie(r, collectionPage, nil).Body.String())
 	assert.Equal(t, []string{"Barva kouzel", "Mort"}, titlesIn(page), "a book in the trash leaves the collection")
 	assert.Contains(t, mainContent(getWithCookie(r, "/ebooks?collection="+collectionID, nil).Body.String()), ">Zeměplocha 2</a>", "the numbers close the gap")

@@ -101,7 +101,7 @@ func TestTableLifecycle(t *testing.T) {
 		require.NoError(t, tables.DeleteRow(ctx, db, owner.ID, tbl.ID, rows[0].ID))
 		assert.Error(t, tables.DeleteRow(ctx, db, owner.ID, tbl.ID, rows[0].ID))
 
-		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, tbl.ID))
+		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, tbl.ID, core.TypeSpreadsheet))
 		_, err := tables.Get(ctx, db, owner.ID, tbl.ID)
 		assert.Error(t, err)
 		_, err = tables.Create(ctx, db, owner.ID, "Expenses again", "expenses", expenseColumns())

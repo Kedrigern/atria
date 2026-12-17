@@ -16,6 +16,7 @@ import (
 	"atria/internal/core"
 	"atria/internal/ebooks"
 	"atria/internal/netutil"
+	"atria/internal/notes"
 	"atria/internal/rss"
 	"atria/internal/testutil"
 	"atria/internal/users"
@@ -113,4 +114,36 @@ func TestRecordsOfAnotherUserAnswerNotFound(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(ctx, `SELECT visibility FROM entities WHERE id = $1`, book.ID).Scan(&visibility))
 		assert.Equal(t, string(core.VisibilityPrivate), visibility, "the book stays private")
 	})
+}
+
+// Jana sends the ID of her own folder to the delete route of notes, and the
+// ID of her own note to the delete route of feeds. Each route trashes only
+// its own type, so both answer 404 and nothing goes to the trash. The note
+// route would otherwise trash the folder without its notes.
+func TestDeleteRouteTrashesOnlyItsOwnType(t *testing.T) {
+	db, jana := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	note, err := notes.CreateNote(ctx, db, jana.ID, "Kváskový chléb", "/recepty", "Mouka, voda, sůl.")
+	require.NoError(t, err)
+	require.NotNil(t, note.ParentID, "the note lies in the folder /recepty")
+	folderID := *note.ParentID
+
+	r := newTestRouter(t, NewServer(db))
+	asUser(t, jana)
+
+	w := postForm(r, "/api/notes/"+folderID.String()+"/delete", jana, url.Values{})
+	assert.Equal(t, http.StatusNotFound, w.Code, "the note route does not trash a folder")
+	w = postForm(r, "/api/rss/"+note.ID.String()+"/delete", jana, url.Values{})
+	assert.Equal(t, http.StatusNotFound, w.Code, "the feed route does not trash a note")
+
+	var trashed int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM entities WHERE id IN ($1, $2) AND deleted_at IS NOT NULL`,
+		folderID, note.ID).Scan(&trashed))
+	assert.Zero(t, trashed, "the folder and the note stay out of the trash")
+
+	w = postForm(r, "/api/notes/"+note.ID.String()+"/delete", jana, url.Values{})
+	assert.Equal(t, http.StatusSeeOther, w.Code, "the note route still trashes a note")
+	var deleted bool
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT deleted_at IS NOT NULL FROM entities WHERE id = $1`, note.ID).Scan(&deleted))
+	assert.True(t, deleted, "the note is in the trash")
 }

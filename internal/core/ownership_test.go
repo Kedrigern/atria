@@ -182,10 +182,10 @@ func TestUpdatesReportMissingEntities(t *testing.T) {
 
 	notFound(t, core.RenameEntity(ctx, db, other.ID, note.ID, "Hijacked"))
 	notFound(t, core.UpdateVisibility(ctx, db, other.ID, note.ID, core.VisibilityPublic))
-	notFound(t, core.SoftDeleteEntity(ctx, db, other.ID, note.ID))
+	notFound(t, core.SoftDeleteEntity(ctx, db, other.ID, note.ID, core.TypeNote))
 	notFound(t, core.RenameEntity(ctx, db, owner.ID, core.NewUUID(), "Unknown"))
 
-	require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID))
-	notFound(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID))
+	require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID, core.TypeNote))
+	notFound(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID, core.TypeNote))
 	notFound(t, core.RenameEntity(ctx, db, owner.ID, note.ID, "Renamed in trash"))
 }

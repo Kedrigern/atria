@@ -12,9 +12,11 @@ import (
 )
 
 // SoftDeleteEntity marks an entity as deleted without removing it from the database.
-func SoftDeleteEntity(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID) error {
-	query := `UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1 AND ` + acl.WritableSQL("", 2) + ` AND deleted_at IS NULL`
-	result, err := db.ExecContext(ctx, query, entityID, ownerID)
+// The entity must have entityType, so that a route for one type cannot move
+// an entity of another type to the trash.
+func SoftDeleteEntity(ctx context.Context, db *sql.DB, ownerID, entityID uuid.UUID, entityType EntityType) error {
+	query := `UPDATE entities SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1 AND ` + acl.WritableSQL("", 2) + ` AND type = $3 AND deleted_at IS NULL`
+	result, err := db.ExecContext(ctx, query, entityID, ownerID, entityType)
 	if err != nil {
 		return fmt.Errorf("failed to delete entity: %w", err)
 	}

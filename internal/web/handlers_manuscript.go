@@ -159,7 +159,7 @@ func (s *Server) handleManuscriptDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, m.ID); err != nil {
+	if err := core.SoftDeleteEntity(c.Request.Context(), s.db, user.ID, m.ID, core.TypeManuscript); err != nil {
 		s.respondError(c, http.StatusInternalServerError, "Failed to delete the manuscript", err)
 		return
 	}

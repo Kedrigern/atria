@@ -151,7 +151,7 @@ var collectionRmCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if err := core.SoftDeleteEntity(app.Ctx, app.DB, app.Owner.ID, c.ID); err != nil {
+		if err := core.SoftDeleteEntity(app.Ctx, app.DB, app.Owner.ID, c.ID, core.TypeCollection); err != nil {
 			return err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "🗑️  Moved %q to the trash\n", c.Title)

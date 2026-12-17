@@ -329,7 +329,7 @@ func TestCrossUserWritesAreRejected(t *testing.T) {
 
 		trashed, err := notes.CreateNote(ctx, db, owner.ID, "Starý seznam", "/", "Mouka, sůl.")
 		require.NoError(t, err)
-		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, trashed.ID))
+		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, trashed.ID, core.TypeNote))
 		asUser(t, owner)
 		defer asUser(t, attacker)
 		assert.Equal(t, http.StatusNotFound, postForm(r, "/api/notes/"+trashed.ID.String()+"/update", owner, url.Values{"title": {"Nový seznam"}}).Code,
@@ -467,7 +467,7 @@ func TestAttachmentServing(t *testing.T) {
 		assert.Equal(t, http.StatusOK, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
 			"an anonymous visitor opens the file of a public note")
 
-		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID))
+		require.NoError(t, core.SoftDeleteEntity(ctx, db, owner.ID, note.ID, core.TypeNote))
 		assert.Equal(t, http.StatusNotFound, getWithCookie(r, "/data/attachments/"+diskPath, nil).Code,
 			"a public note in the trash does not share its file")
 		asReader()
